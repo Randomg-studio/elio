@@ -1113,7 +1113,19 @@ $('#archivo').addEventListener('change', async (e) => {
   if (E.invitado) return pedirCuenta('Crea tu cuenta para subir archivos.');
   if (f.size > 10 * 1024 * 1024) return toast('El archivo pesa más de 10 MB.');
   if (f.type.startsWith('image/')) return adjuntarFoto(f, f.name);
-  if ((E.estado?.plan || 'libre') === 'libre') { toast('En el plan Libre puedes subir fotos (3 por semana). Los PDF están en Impulso y Ultra.'); return abrirPlanes(); }
+  if ((E.estado?.plan || 'libre') === 'libre') { toast('En el plan Libre puedes subir fotos (3 por semana). PDF, Word y Excel están en Impulso y Ultra.'); return abrirPlanes(); }
+  // Adjuntos 2: Word, Excel y texto. El servidor revisa el tipo real y lo convierte a texto.
+  const ext = (f.name.split('.').pop() || '').toLowerCase();
+  const TIPO_EXT = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', txt: 'text/plain', csv: 'text/csv', md: 'text/markdown' };
+  if (TIPO_EXT[ext]) {
+    const esTexto = ['txt', 'csv', 'md'].includes(ext);
+    if (f.size > (esTexto ? 1 : 5) * 1024 * 1024) return toast(esTexto ? 'El archivo de texto pesa más de 1 MB.' : 'Word y Excel: máximo 5 MB.');
+    const datos = await new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = mal; r.readAsDataURL(f); });
+    E.adjunto = { tipo: TIPO_EXT[ext], nombre: f.name.slice(0, 100), datos };
+    $('#adjunto-nombre').textContent = `📎 ${f.name} · Elio lo leerá como texto (gasta créditos según lo largo)`; $('#adjunto-vista').classList.remove('oculto');
+    return;
+  }
+  if (['doc', 'xls', 'ppt', 'pptx'].includes(ext)) return toast('Guarda el archivo como .docx (Word) o .xlsx (Excel) y súbelo de nuevo.');
   if (f.type === 'application/pdf') {
     // Modo MarkItDown: el PDF se convierte a texto UNA vez y se guarda en tu Biblioteca; en el chat solo viajan los fragmentos que sirven.
     $('#adjunto-nombre').textContent = '📎 Leyendo ' + f.name + '…'; $('#adjunto-vista').classList.remove('oculto');
