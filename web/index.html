@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Elio">
 <link rel="preload" href="fuentes/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=29">
+<link rel="stylesheet" href="app.css?v=30">
 </head>
 <body>
 <!-- Iconos (SVG reutilizables) -->
@@ -118,6 +118,7 @@
       <button id="m-herramientas"><svg><use href="#i-cuadros"/></svg>Mi día<em class="nuevo">Nuevo</em></button>
       <button id="m-biblioteca"><svg><use href="#i-capas"/></svg>Biblioteca<em class="nuevo">Nuevo</em></button>
       <button id="m-academico"><svg><use href="#i-lapiz"/></svg>Trabajos académicos<em class="nuevo">Nuevo</em></button>
+      <button id="m-agente"><span class="ic-emoji" aria-hidden="true">🧩</span>Modo agente<em class="nuevo">Nuevo</em></button>
       <button id="m-tribunal"><span class="ic-emoji" aria-hidden="true">🗣️</span>Lleva tu idea a debate<em class="nuevo">Nuevo</em></button>
       <button id="ver-proyectos"><svg><use href="#i-carpeta"/></svg>Mis proyectos<em>Ultra</em></button>
     </nav>
@@ -458,6 +459,40 @@
   </div>
 </div>
 
+<!-- Modo agente (SQL 32): tareas de varios pasos con plan y máximo de créditos aprobados antes -->
+<div id="agente" class="modal oculto" role="dialog" aria-modal="true" aria-labelledby="agente-t">
+  <div class="modal-caja ancha vidrio">
+    <button class="icono cerrar" data-cerrar aria-label="Cerrar">✕</button>
+    <h2 id="agente-t">🧩 Modo agente</h2>
+    <p class="nota">Elio hace por ti tareas de varios pasos. Antes de empezar te muestra <b>el plan y el máximo de créditos</b> que puede usar, y tú lo apruebas. Nunca cobra más que ese máximo.</p>
+    <div class="ag-tareas">
+      <button type="button" class="ag-tarea on" data-tarea="presentacion"><b>📊 Crear presentación</b><small>Esquema con notas para exponer y PowerPoint listo para descargar.</small></button>
+      <button type="button" class="ag-tarea" disabled><b>🧹 Revisar datos de un Excel</b><small><em class="pronto-tag">Muy pronto</em></small></button>
+      <button type="button" class="ag-tarea" disabled><b>🔎 Investigar en la web con fuentes</b><small><em class="pronto-tag">Muy pronto</em></small></button>
+    </div>
+    <form id="ag-form" class="a-form">
+      <input id="ag-tema" maxlength="300" placeholder="Tema de la presentación (ej.: El ciclo del agua · Plan de ventas de mi bodega)" aria-label="Tema" required>
+      <div class="tr-nivel" role="radiogroup" aria-label="¿Para quién es?"><button type="button" data-ag-publico="secundaria">Secundaria</button><button type="button" data-ag-publico="universidad">Universidad</button><button type="button" data-ag-publico="docente">Clase docente</button><button type="button" data-ag-publico="negocio">Negocio</button><button type="button" class="on" data-ag-publico="general">General</button></div>
+      <div class="a-fila"><select id="ag-n" aria-label="Número de diapositivas"><option value="5">5 diapositivas</option><option value="6">6 diapositivas</option><option value="8" selected>8 diapositivas</option><option value="10">10 diapositivas</option><option value="12">12 diapositivas</option></select>
+        <select id="ag-estilo" aria-label="Estilo"><option value="elio">Estilo azul</option><option value="sobrio">Estilo sobrio (gris)</option><option value="calido">Estilo cálido</option></select></div>
+      <textarea id="ag-base" rows="3" maxlength="12000" placeholder="Opcional: pega tus apuntes o un texto base. Elio usará solo los datos que estén aquí (no inventa cifras)." aria-label="Texto base"></textarea>
+      <div class="a-fila fin"><span class="nota" id="ag-cupo"></span><button class="boton principal" type="submit">Ver el plan</button></div>
+    </form>
+    <div id="ag-plan" class="ag-plan oculto">
+      <h3>Plan de la tarea</h3>
+      <ol><li>Elio arma el esquema: <span id="ag-plan-n"></span> diapositivas con viñetas y notas para exponer.</li><li>Tú lo revisas y corriges lo que quieras.</li><li>El PowerPoint se arma en tu equipo y lo descargas (abre en PowerPoint, Google Slides o Keynote).</li></ol>
+      <p><b>Máximo: <span id="ag-plan-max"></span> créditos.</b> Se cobra lo que de verdad cueste (normalmente menos). Si falla, no se cobra.</p>
+      <div class="ag-acciones"><button class="boton principal" type="button" id="ag-aprobar">Aprobar y empezar</button><button class="boton" type="button" id="ag-cambiar">Cambiar</button></div>
+    </div>
+    <div id="ag-trabajo" class="oculto" aria-live="polite">
+      <ol class="tr-pasos"><li data-ag-paso="1">Armando el esquema</li><li data-ag-paso="2">Tu revisión</li><li data-ag-paso="3">PowerPoint</li></ol>
+      <div id="ag-esquema"></div>
+    </div>
+    <h3>Mis presentaciones</h3>
+    <div id="ag-lista" class="b-lista"></div>
+  </div>
+</div>
+
 <!-- Lleva tu idea a debate (educativo, SQL 30) -->
 <div id="tribunal" class="modal oculto" role="dialog" aria-modal="true" aria-labelledby="tribunal-t">
   <div class="modal-caja ancha vidrio">
@@ -750,6 +785,6 @@
 
 <div id="toast" role="status"></div>
 <script src="config.js?v=1"></script>
-<script type="module" src="app.js?v=48"></script>
+<script type="module" src="app.js?v=49"></script>
 </body>
 </html>
