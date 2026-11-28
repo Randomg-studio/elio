@@ -1424,10 +1424,10 @@ $('#r-form').addEventListener('change', previa); $$('input[name=r-estilo]').forE
 // ---------- Modo agente (SQL 32): tarea 1, crear presentación. Plan y MÁXIMO de créditos aprobados antes. ----------
 const maxCreditosPres = (n) => 8 + n * 2;   // el mismo cálculo que el servidor
 let agPublico = 'general', agEsquema = null, agEntrada = null, agTarea = 'presentacion', agLectura = null, agConteo = null;
-const MAX_DATOS = 12;
+const MAX_DATOS = 12, INV_MAX = { rapida: 80, completa: 150 }, INV_BUSQ = { rapida: 4, completa: 8 };
 $$('[data-tarea]').forEach((b) => b.addEventListener('click', () => {
   agTarea = b.dataset.tarea; $$('[data-tarea]').forEach((x) => x.classList.toggle('on', x === b));
-  $('#ag-form').classList.toggle('oculto', agTarea !== 'presentacion'); $('#ag-datos-form').classList.toggle('oculto', agTarea !== 'datos');
+  $('#ag-form').classList.toggle('oculto', agTarea !== 'presentacion'); $('#ag-datos-form').classList.toggle('oculto', agTarea !== 'datos'); $('#ag-inv-form').classList.toggle('oculto', agTarea !== 'investigacion');
   $('#ag-plan').classList.add('oculto'); $('#ag-trabajo').classList.add('oculto'); abrirAgenteCupo();
 }));
 $$('[data-ag-publico]').forEach((b) => b.addEventListener('click', () => { agPublico = b.dataset.agPublico; $$('[data-ag-publico]').forEach((x) => x.classList.toggle('on', x === b)); }));
@@ -1455,6 +1455,7 @@ $('#ag-cambiar').addEventListener('click', () => { $('#ag-plan').classList.add('
 function pasoAgente(k) { $$('[data-ag-paso]').forEach((li) => { const n = Number(li.dataset.agPaso); li.classList.toggle('hecho', n < k); li.classList.toggle('activo', n === k); }); }
 $('#ag-aprobar').addEventListener('click', async () => {
   if (!agEntrada) return;
+  if (agEntrada.tarea === 'investigacion') return correrInvestigacion();
   const btn = $('#ag-aprobar'); btn.disabled = true;
   $('#ag-plan').classList.add('oculto'); $('#ag-trabajo').classList.remove('oculto'); pasoAgente(1);
   $('#ag-esquema').innerHTML = `<p class="nota">${agEntrada.tarea === 'datos' ? 'Elio está escribiendo el informe…' : 'Elio está armando el esquema…'} tarda menos de un minuto.</p>`;
@@ -1476,12 +1477,66 @@ $('#ag-aprobar').addEventListener('click', async () => {
   finally { btn.disabled = false; }
 });
 async function abrirAgenteCupo() {
-  const nombre = agTarea === 'datos' ? 'revisiones de datos' : 'presentaciones';
+  const nombre = agTarea === 'datos' ? 'revisiones de datos' : agTarea === 'investigacion' ? 'investigaciones' : 'presentaciones';
   if (DEMO) { $('#ag-cupo').textContent = `Te quedan 3 de 3 ${nombre} esta semana.`; return; }
   const { data } = await sb.rpc('elio_mi_cupo_agente', { t: agTarea });
   if (!data) return;
-  const txt = data.tope ? `Te quedan ${Math.max(0, data.tope - data.usados)} de ${data.tope} ${nombre} esta semana.` : (agTarea === 'datos' ? 'Revisar datos de un Excel es parte de Ultra (10 por semana).' : 'Crear presentaciones es parte de Impulso (3 por semana) y Ultra (10 por semana).');
+  const txt = data.tope ? `Te quedan ${Math.max(0, data.tope - data.usados)} de ${data.tope} ${nombre} esta semana.` : (agTarea === 'datos' ? 'El informe de datos es parte de Ultra (10 por semana). Los conteos y la versión limpia son gratis.' : agTarea === 'investigacion' ? 'Investigar en la web es parte de Ultra (10 por semana).' : 'Crear presentaciones es parte de Impulso (3 por semana) y Ultra (10 por semana).');
   $('#ag-cupo').textContent = txt; if (agTarea === 'datos') toast(txt);
+}
+// ---------- Tarea 3: investigar en la web (Ultra). Avance en vivo; fuentes solo de lo que encontró la búsqueda. ----------
+$('#ag-inv-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const pregunta = $('#ag-inv-pregunta').value.trim(); if (pregunta.length < 8) return toast('Escribe tu pregunta con un poco más de detalle.');
+  if ((E.estado?.plan || 'libre') !== 'ultra' && !DEMO) { toast('Investigar en la web es parte de Ultra.'); return abrirPlanes(); }
+  const prof = $('#ag-inv-prof').value;
+  agEntrada = { tarea: 'investigacion', pregunta, profundidad: prof, aprobado_max: INV_MAX[prof] };
+  $('#ag-plan-pasos').innerHTML = `<li>Elio busca en internet (hasta ${INV_BUSQ[prof]} búsquedas) y te muestra qué está buscando.</li><li>Lee lo que encuentra y escribe un informe: resumen, hallazgos, en qué no coinciden las fuentes y qué falta verificar.</li><li>Cada dato lleva el número de su fuente; los enlaces son solo los que encontró de verdad.</li>`;
+  $('#ag-plan-max').textContent = INV_MAX[prof];
+  $$('[data-ag-paso]').forEach((li, i) => { li.textContent = ['Buscando', 'Escribiendo', 'Informe'][i]; });
+  $('#ag-plan').classList.remove('oculto'); $('#ag-plan').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+async function correrInvestigacion() {
+  const btn = $('#ag-aprobar'); btn.disabled = true;
+  $('#ag-plan').classList.add('oculto'); $('#ag-trabajo').classList.remove('oculto'); pasoAgente(1);
+  $('#ag-esquema').innerHTML = '<p class="nota">Elio está investigando… puede tardar uno o dos minutos.</p><ul class="inv-busquedas" id="inv-busquedas"></ul>';
+  try {
+    if (DEMO) {
+      for (const [i, q] of ['turistas San Martín 2025', 'llegadas turistas Tarapoto Mincetur'].entries()) { await new Promise((ok) => setTimeout(ok, 400)); $('#inv-busquedas').insertAdjacentHTML('beforeend', `<li>🔎 Búsqueda ${i + 1}: «${esc(q)}»</li>`); }
+      pasoAgente(2); await new Promise((ok) => setTimeout(ok, 400));
+      return pintarInvestigacion({ pregunta: agEntrada.pregunta, informe: '## Resumen\nDemostración del informe con una cita [1].\n\n## Hallazgos\n- Un dato de ejemplo [1]\n- Otro dato [2]\n\n## En qué no coinciden las fuentes\nNo se encontraron diferencias.\n\n## Qué falta verificar\nConfirmar las cifras oficiales.', fuentes: [{ n: 1, titulo: 'Fuente de ejemplo 1', url: 'https://www.gob.pe/', citada: true }, { n: 2, titulo: 'Fuente de ejemplo 2', url: 'https://www.inei.gob.pe/', citada: true }], busquedas: 2, creditos: 40 });
+    }
+    const s = (await sb.auth.getSession()).data;
+    const r = await fetch(`${CFG.SUPABASE_URL}/functions/v1/elio-agente`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY, 'x-elio-dispositivo': idDispositivo(), Authorization: `Bearer ${s.session.access_token}` }, body: JSON.stringify(agEntrada) });
+    if (!r.ok || !r.body) { const j = await r.json().catch(() => ({})); $('#ag-trabajo').classList.add('oculto'); toast(j.mensaje || 'No se pudo. Inténtalo de nuevo.'); if (j.mejora) abrirMejora(j.mensaje); if (j.codigo === 'dispositivo') abrirDispositivos(j.mensaje); return; }
+    const lector = r.body.getReader(), dec = new TextDecoder(); let buf = '', fallo = null;
+    while (true) {
+      const { value, done } = await lector.read(); if (done) break;
+      buf += dec.decode(value, { stream: true }); let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const linea = buf.slice(0, i).replace(/^data: /, ''); buf = buf.slice(i + 2);
+        let ev; try { ev = JSON.parse(linea); } catch { continue; }
+        if (ev.tipo === 'busqueda') $('#inv-busquedas')?.insertAdjacentHTML('beforeend', `<li>🔎 Búsqueda ${ev.n} de ${ev.max}${ev.q ? `: «${esc(ev.q)}»` : ''}</li>`);
+        if (ev.tipo === 'paso' && ev.paso === 'escribiendo') pasoAgente(2);
+        if (ev.tipo === 'listo') { pintarInvestigacion(ev); if (ev.estado) { E.cred = ev.estado; pintarCreditos(); } toast(`Informe listo ✔ Usó ${ev.creditos} de ${ev.maximo} créditos como máximo.`); }
+        if (ev.tipo === 'error') fallo = ev.mensaje;
+      }
+    }
+    if (fallo) $('#ag-esquema').innerHTML = `<p class="error-msg">${esc(fallo)}</p>`;
+    abrirAgenteCupo(); cargarAgente();
+  } catch { $('#ag-esquema').innerHTML = '<p class="error-msg">Se cortó la conexión. Si no salió el informe, no se cobró.</p>'; }
+  finally { btn.disabled = false; }
+}
+function pintarInvestigacion(r) {
+  pasoAgente(3); $('#ag-trabajo').classList.remove('oculto');
+  const citadas = (r.fuentes || []).filter((f) => f.citada), otras = (r.fuentes || []).filter((f) => !f.citada);
+  const item = (f) => `<li value="${Number(f.n)}" class="${f.citada ? '' : 'no-citada'}"><a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer nofollow">${esc(f.titulo)} ↗</a></li>`;
+  $('#ag-esquema').innerHTML = `<h3>🔎 ${esc(r.pregunta || '')}</h3><div class="inv-informe">${md(r.informe || '')}</div>
+    <h4>Fuentes citadas</h4>${citadas.length ? `<ol class="inv-fuentes">${citadas.map(item).join('')}</ol>` : '<p class="nota">El informe no citó fuentes: tómalo con cuidado.</p>'}
+    ${otras.length ? `<details><summary class="nota">Otras páginas revisadas (${otras.length})</summary><ol class="inv-fuentes">${otras.map(item).join('')}</ol></details>` : ''}
+    <p class="nota aviso-etico">Elio solo usó lo que encontró en internet y puede equivocarse: abre las fuentes y confirma los datos importantes antes de usarlos.</p>
+    <div class="ag-acciones"><button class="boton" type="button" id="inv-dl">⬇️ Descargar en PDF o Word</button></div>`;
+  $('#inv-dl').onclick = () => abrirDescargar({ titulo: `Investigación · ${(r.pregunta || '').slice(0, 60)}`, que: 'el informe de la investigación', mensajes: [{ rol: 'assistant', texto: `**Pregunta:** ${r.pregunta}\n\n${r.informe}\n\n## Fuentes\n${(r.fuentes || []).filter((f) => f.citada).map((f) => `${f.n}. [${f.titulo}](${f.url})`).join('\n')}\n\n_Hecho con Elio. Confirma los datos importantes en las fuentes._` }] });
 }
 // ---------- Tarea 2: revisar datos (se cuenta en el equipo; al servidor solo van los conteos) ----------
 const DT_COL = { vacios: 'Vacías', espacios: 'Espacios de más', texto_numero: 'Números como texto', fechas_mixtas: 'Fechas con otro formato', atipicos: 'Fuera de lo normal', variantes: 'Mismo dato escrito distinto' };
@@ -1559,13 +1614,13 @@ async function cargarAgente() {
   if (DEMO) { $('#ag-lista').innerHTML = '<p class="nota">Aquí verás tus tareas anteriores.</p>'; return; }
   const { data } = await sb.from('tareas_agente').select('id,tipo,titulo,resultado,creado').eq('estado', 'listo').order('creado', { ascending: false }).limit(20);
   const l = data || [];
-  $('#ag-lista').innerHTML = l.length ? l.map((t) => `<div class="b-doc"><div class="b-doc-cab"><b>${t.tipo === 'datos' ? '🧹' : '📊'} ${esc(t.titulo)}</b><small>${new Date(t.creado).toLocaleDateString('es-PE', { day: 'numeric', month: 'short' })}</small><button class="boton" type="button" data-ag-ver="${t.id}">Abrir</button><button class="icono b-borrar" data-ag-borrar="${t.id}" title="Borrar" aria-label="Borrar presentación">🗑</button></div></div>`).join('')
+  $('#ag-lista').innerHTML = l.length ? l.map((t) => `<div class="b-doc"><div class="b-doc-cab"><b>${t.tipo === 'datos' ? '🧹' : t.tipo === 'investigacion' ? '🔎' : '📊'} ${esc(t.titulo)}</b><small>${new Date(t.creado).toLocaleDateString('es-PE', { day: 'numeric', month: 'short' })}</small><button class="boton" type="button" data-ag-ver="${t.id}">Abrir</button><button class="icono b-borrar" data-ag-borrar="${t.id}" title="Borrar" aria-label="Borrar presentación">🗑</button></div></div>`).join('')
     : '<p class="nota">Todavía no tienes tareas del agente.</p>';
   $('#ag-lista').onclick = async (e) => {
     const ver = e.target.dataset.agVer, borrar = e.target.dataset.agBorrar;
     if (borrar) { if (!confirm('¿Borrar esta tarea?')) return; const { error } = await sb.from('tareas_agente').delete().eq('id', Number(borrar)); if (error) return toast('No se pudo borrar.'); return cargarAgente(); }
     const t = l.find((x) => String(x.id) === ver); if (!t?.resultado) return;
-    if (t.tipo === 'datos') pintarInforme(t.resultado, { archivo: t.titulo }); else pintarEsquema(t.resultado);
+    if (t.tipo === 'datos') pintarInforme(t.resultado, { archivo: t.titulo }); else if (t.tipo === 'investigacion') pintarInvestigacion(t.resultado); else pintarEsquema(t.resultado);
     $('#ag-trabajo').scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 }

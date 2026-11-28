@@ -532,6 +532,14 @@ body.es-invitado .enc-vincular{display:none}
 .dt-envoltura{overflow-x:auto}
 .dt-puntaje{display:inline-block;padding:6px 14px;border-radius:999px;font-weight:800;background:rgba(0,198,235,.14);margin:6px 0}
 #ag-datos-btn{display:inline-flex;width:auto;cursor:pointer}
+#ag-inv-pregunta,#ag-inv-prof{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--linea);border-radius:12px;color:var(--texto);padding:10px 12px;font:inherit;margin:4px 0}
+#ag-inv-prof option{background:#0b1830}
+.inv-busquedas{list-style:none;padding:0;margin:8px 0;font-size:13px}
+.inv-busquedas li{padding:4px 0;opacity:.85}
+.inv-informe{border:1px solid var(--linea);border-radius:14px;padding:12px 16px;margin:10px 0}
+.inv-fuentes{font-size:13px;padding-left:22px}
+.inv-fuentes li{margin:4px 0;overflow-wrap:anywhere}
+.inv-fuentes .no-citada{opacity:.6}
 .ag-tareas{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin:10px 0}
 .ag-tarea{display:flex;flex-direction:column;gap:4px;text-align:left;background:transparent;border:1px solid var(--linea);border-radius:14px;padding:10px 12px;color:var(--texto);font:inherit;cursor:pointer}
 .ag-tarea.on{border-color:var(--cian);background:rgba(0,198,235,.1)}
