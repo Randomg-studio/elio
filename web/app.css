@@ -525,7 +525,10 @@ body.es-invitado .enc-vincular{display:none}
 .desc-opciones .boton{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;width:100%;padding:12px 14px}
 .desc-opciones small{font-weight:400;opacity:.75;font-size:12.5px}
 
-/* Lleva tu idea a juicio (SQL 30) */
+/* Lleva tu idea a debate (SQL 30) */
+.tr-nivel{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 8px}
+.tr-nivel button{background:transparent;border:1px solid var(--linea);color:var(--texto);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.tr-nivel button.on{border-color:var(--cian);background:rgba(0,198,235,.14)}
 .ic-emoji{width:20px;text-align:center;font-size:16px;line-height:1}
 #tr-idea{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--linea);border-radius:14px;padding:12px;font:inherit;color:var(--texto);resize:vertical}
 .tr-juicio{margin-top:14px;border:1px solid var(--linea);border-radius:16px;padding:14px}

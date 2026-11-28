@@ -482,17 +482,98 @@ function leerEnVoz(texto, boton) {
   boton.classList.add('leyendo'); boton.textContent = '⏹ Detener'; boton.dataset.sonando = '1';
   speechSynthesis.speak(u);
 }
+// Dictado mejorado (29-nov-2026):
+//  - Escucha seguido (no se corta en la primera pausa) y se detiene solo tras ~3 s de silencio o al tocar el micrófono.
+//  - Entiende signos dichos en voz: «coma», «punto», «dos puntos», «signo de pregunta», «nueva línea»…
+//  - Escribe bien los nombres de FlexGo (Elio, NormaGo, KipuGo, CreaGo, Logrin, Kivo) y pone mayúsculas.
+//  - APRENDE de ti, solo en este equipo: si corriges una palabra dictada antes de enviar y repites esa corrección,
+//    la próxima vez la escribe bien sola. Nada de tu voz ni de lo aprendido se envía a un servidor.
 const Reconocer = window.SpeechRecognition || window.webkitSpeechRecognition;
-let dictado = null;
+let dictado = null, dictadoActivo = false, ultimoDictado = '';
+const VOZ_SIGNOS = [
+  [/\s*\b(punto y aparte|nueva l[ií]nea|nuevo p[aá]rrafo)\b\s*/gi, '\n'],
+  [/\s*\bpunto y coma\b\s*/gi, '; '],
+  [/\s*\bdos puntos\b\s*/gi, ': '],
+  [/\s*\b(abre|abrir) (signo de )?(pregunta|interrogaci[oó]n)\b\s*/gi, ' ¿'],
+  [/\s*\b(cierra|cerrar) (signo de )?(pregunta|interrogaci[oó]n)\b\s*/gi, '? '],
+  [/\s*\bsigno de (pregunta|interrogaci[oó]n)\b\s*/gi, '? '],
+  [/\s*\b(abre|abrir) (signo de )?exclamaci[oó]n\b\s*/gi, ' ¡'],
+  [/\s*\b(cierra|cerrar) (signo de )?exclamaci[oó]n\b\s*/gi, '! '],
+  [/\s*\bpunto seguido\b\s*/gi, '. '],
+  [/\s*\bpunto final\b\s*/gi, '.'],
+  [/\s+\bcoma\b\s*/gi, ', '],
+  [/\s+\bpunto\b(?=\s|$)\s*/gi, '. '],
+];
+const VOZ_NOMBRES = [
+  [/\bflex\s*go(l)?\b/gi, 'FlexGo'], [/\bnorma\s*go\b/gi, 'NormaGo'], [/\bkipu\s*go\b/gi, 'KipuGo'], [/\bcrea\s*go\b/gi, 'CreaGo'],
+  [/\blo\s*grin\b|\blogrin\b/gi, 'Logrin'], [/\b(kivo|quivo|kibo|qivo)\b/gi, 'Kivo'], [/\byape\b/gi, 'Yape'],
+  [/^(\s*(?:hola|oye|ey|buenos d[ií]as|buenas tardes|buenas noches)?[,\s]*)helio\b/i, '$1Elio'],
+];
+const VOZ_CLAVE = 'elio-voz-aprende';
+const vozAprendido = () => { try { return JSON.parse(localStorage.getItem(VOZ_CLAVE) || '{}'); } catch { return {}; } };
+const escRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function pulirDictado(t, final) {
+  let x = ' ' + t + ' ';
+  if (final) for (const [re, r] of VOZ_SIGNOS) x = x.replace(re, r);
+  for (const [re, r] of VOZ_NOMBRES) x = x.replace(re, r);
+  for (const [dicho, d] of Object.entries(vozAprendido())) if (d.n >= 2) x = x.replace(new RegExp(`(^|[\\s¿¡,.;:])${escRe(dicho)}(?=$|[\\s?!,.;:])`, 'gi'), `$1${d.a}`);
+  x = x.replace(/[ \t]+/g, ' ').replace(/ ([,.;:?!])/g, '$1').replace(/\n /g, '\n').trim();
+  x = x.replace(/(^|[.!?\n]\s*)([^.!?\n¿]+\?)/g, (_m, a, b) => a + '¿' + b.trimStart());   // pregunta sin «¿» al inicio
+  return x.replace(/(^|[.?!¿¡]\s*|\n)([a-záéíóúñ])/g, (_m, a, b) => a + b.toUpperCase());
+}
+// Aprende comparando lo dictado con lo que la persona envió (diferencias cortas de 1 a 3 palabras)
+function aprenderDeVoz(dicho, enviado) {
+  const lim = (s) => s.toLowerCase().replace(/[¿¡?!,.;:()"«»]/g, ' ').split(/\s+/).filter(Boolean);
+  const a = lim(dicho), b = lim(enviado);
+  if (!a.length || !b.length || a.length > 120 || b.length > 160) return;
+  const L = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const cambios = []; let i = 0, j = 0, da = [], db = [];
+  const cerrar = () => { if (da.length && db.length && da.length <= 3 && db.length <= 3) cambios.push([da.join(' '), db.join(' ')]); da = []; db = []; };
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) { cerrar(); i++; j++; }
+    else if (j < b.length && (i >= a.length || L[i][j + 1] >= L[i + 1][j])) db.push(b[j++]);
+    else da.push(a[i++]);
+  }
+  cerrar();
+  if (!cambios.length || cambios.length > 4) return;   // si cambió mucho, no fue corrección de voz sino otra idea
+  const m = vozAprendido();
+  for (const [dichoX, correcto] of cambios) {
+    const original = enviado.match(new RegExp(correcto.split(' ').map(escRe).join('\\s+'), 'i'))?.[0] || correcto;
+    const prev = m[dichoX];
+    m[dichoX] = { a: original, n: prev && prev.a.toLowerCase() === original.toLowerCase() ? prev.n + 1 : 1 };
+    if (m[dichoX].n === 2) toast(`🎙️ Aprendí: cuando dices «${dichoX}», escribo «${original}».`);
+  }
+  const claves = Object.keys(m); if (claves.length > 150) claves.slice(0, claves.length - 150).forEach((k) => delete m[k]);
+  try { localStorage.setItem(VOZ_CLAVE, JSON.stringify(m)); } catch {}
+}
 $('#b-voz').addEventListener('click', () => {
-  if (!Reconocer) return toast('Tu navegador no permite dictar por voz. Prueba con Chrome o con el teclado por voz de tu celular.');
-  if (dictado) { dictado.stop(); return; }
+  if (!Reconocer) return toast('Tu navegador no permite dictar por voz. Prueba con Chrome o Safari, o con el micrófono del teclado de tu celular.');
+  if (dictado) { dictadoActivo = false; dictado.stop(); return; }
   const ta = $('#texto'), base = ta.value ? ta.value.trimEnd() + ' ' : '';
-  dictado = new Reconocer(); dictado.lang = 'es-PE'; dictado.interimResults = true; dictado.continuous = false;
-  dictado.onresult = (ev) => { let t = ''; for (const r of ev.results) t += r[0].transcript; ta.value = base + t; ta.dispatchEvent(new Event('input', { bubbles: true })); };
-  dictado.onerror = (ev) => { if (ev.error === 'not-allowed') toast('Activa el permiso del micrófono para dictar.'); };
-  dictado.onend = () => { dictado = null; $('#b-voz').classList.remove('grabando'); ta.focus(); };
-  $('#b-voz').classList.add('grabando'); dictado.start(); toast('Te escucho… habla ahora.');
+  let finales = '', silencio = null;
+  const pintar = (parcial) => { ta.value = base + pulirDictado(finales + ' ' + parcial, !parcial); ta.dispatchEvent(new Event('input', { bubbles: true })); };
+  const esperar = () => { clearTimeout(silencio); silencio = setTimeout(() => { dictadoActivo = false; dictado?.stop(); }, 3200); };
+  const empezar = () => {
+    dictado = new Reconocer(); dictado.lang = 'es-PE'; dictado.interimResults = true; dictado.continuous = true; dictado.maxAlternatives = 1;
+    dictado.onresult = (ev) => {
+      let parcial = '';
+      for (let k = ev.resultIndex; k < ev.results.length; k++) { const r = ev.results[k]; if (r.isFinal) finales += ' ' + r[0].transcript; else parcial += r[0].transcript; }
+      pintar(parcial); esperar();
+    };
+    dictado.onerror = (ev) => {
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { dictadoActivo = false; toast('Activa el permiso del micrófono para dictar.'); }
+      else if (ev.error === 'network') { dictadoActivo = false; toast('El dictado necesita internet. Revisa tu conexión.'); }
+    };
+    dictado.onend = () => {
+      if (dictadoActivo) { try { empezar(); return; } catch { /* sigue abajo */ } }   // algunos navegadores cortan solos: seguimos escuchando
+      clearTimeout(silencio); dictado = null; $('#b-voz').classList.remove('grabando');
+      pintar(''); ultimoDictado = ta.value; ta.focus();
+    };
+    dictado.start();
+  };
+  dictadoActivo = true; $('#b-voz').classList.add('grabando'); empezar(); esperar();
+  toast('Te escucho… habla con calma. Di «coma», «punto» o «signo de pregunta» si quieres. Toca el micrófono para terminar.');
 });
 // ---------- App instalable (PWA) ----------
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -615,6 +696,8 @@ ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && 
 $('#f-mensaje').addEventListener('submit', (e) => {
   e.preventDefault();
   const t = ta.value.trim(); if ((!t && !E.adjunto) || E.enviando) return;
+  if (ultimoDictado && t && t !== ultimoDictado.trim()) { try { aprenderDeVoz(ultimoDictado, t); } catch {} }   // aprende de tus correcciones al dictado
+  ultimoDictado = '';
   const adj = E.adjunto; ta.value = ''; ta.style.height = 'auto'; quitarAdjunto();
   enviar(t, adj);
 });
@@ -1329,18 +1412,20 @@ const estiloDe = (n) => document.querySelector(`input[name=${n}]:checked`)?.valu
 function previa() { const d = leerForm(); $('#r-previa').innerHTML = d.titulo ? formatoRef($('#r-tipo').value, d, estiloDe('r-estilo')) : 'Completa los datos para ver la referencia.'; }
 ['#r-form', '.r-vista'].forEach((sel) => $(sel).addEventListener('input', previa));
 $('#r-form').addEventListener('change', previa); $$('input[name=r-estilo]').forEach((r) => r.addEventListener('change', previa));
-// ---------- Lleva tu idea a juicio (Tribunal de ideas, SQL 30) ----------
-const VEREDICTO = { va: '✅ Va', va_con_cambios: '🟡 Va con cambios', no_va: '⛔ No va' };
-const VOTO_TXT = { va: 'A favor', va_con_cambios: 'Con cambios', no_va: 'En contra' };
+// ---------- Lleva tu idea a debate (educativo, SQL 30; el «juicio» legal es de NormaGo) ----------
+const VEREDICTO = { va: '✅ Argumento sólido', va_con_cambios: '🟡 Sólido, con mejoras', no_va: '🔁 Necesita más trabajo' };
+const VOTO_TXT = { va: 'Me convence', va_con_cambios: 'Me convence a medias', no_va: 'No me convence' };
+let nivelDebate = 'general';
+$$('[data-nivel]').forEach((b) => b.addEventListener('click', () => { nivelDebate = b.dataset.nivel; $$('[data-nivel]').forEach((x) => x.classList.toggle('on', x === b)); }));
 let juicioActual = null;
 async function abrirTribunal() {
-  if (!E.sesion && !DEMO) return pedirCuenta('Crea tu cuenta para llevar tus ideas a juicio (parte de Impulso y Ultra).');
+  if (!E.sesion && !DEMO) return pedirCuenta('Crea tu cuenta para llevar tus ideas a debate (parte de Impulso y Ultra).');
   cerrarLateral(); $('#tribunal').classList.remove('oculto');
-  if ((E.estado?.plan || 'libre') === 'libre') { $('#tr-cupo').textContent = 'Disponible en Impulso (2 por semana) y Ultra (5 por semana).'; }
+  if ((E.estado?.plan || 'libre') === 'libre') { $('#tr-cupo').textContent = 'Disponible en Impulso (2 debates por semana) y Ultra (5 por semana).'; }
   else if (!DEMO) {
     const { data } = await sb.rpc('elio_mi_cupo_juicios');
-    if (data) $('#tr-cupo').textContent = `Te quedan ${Math.max(0, data.tope - data.usados)} de ${data.tope} juicios esta semana.`;
-  } else $('#tr-cupo').textContent = 'Te quedan 2 de 2 juicios esta semana.';
+    if (data) $('#tr-cupo').textContent = `Te quedan ${Math.max(0, data.tope - data.usados)} de ${data.tope} debates esta semana.`;
+  } else $('#tr-cupo').textContent = 'Te quedan 2 de 2 debates esta semana.';
   cargarJuicios();
 }
 $('#m-tribunal').addEventListener('click', abrirTribunal);
@@ -1356,40 +1441,40 @@ function pintarVoto(v) {
 function pintarFallo(f, idea) {
   juicioActual = { ...f, idea };
   $('#tr-fallo').innerHTML = `<div class="tr-fallo"><span class="tr-veredicto ${f.veredicto}">${VEREDICTO[f.veredicto] || ''}</span>
-    <p class="tr-cuenta">Jurado: ${f.cuenta?.va ?? 0} a favor · ${f.cuenta?.va_con_cambios ?? 0} con cambios · ${f.cuenta?.no_va ?? 0} en contra</p>
+    <p class="tr-cuenta">Evaluadores: ${f.cuenta?.va ?? 0} convencidos · ${f.cuenta?.va_con_cambios ?? 0} a medias · ${f.cuenta?.no_va ?? 0} no convencidos</p>
     <p>${esc(f.resumen)}</p>
-    ${(f.cambios || []).length ? `<h4>Los 3 cambios más pedidos</h4><ol>${f.cambios.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
-    ${f.riesgo_mayor ? `<h4>Riesgo mayor</h4><p>${esc(f.riesgo_mayor)}</p>` : ''}
-    ${f.primer_paso ? `<h4>Tu primer paso esta semana</h4><p>${esc(f.primer_paso)}</p>` : ''}
-    <div class="tr-acciones"><button class="boton" type="button" id="tr-descargar">⬇️ Descargar</button><button class="boton" type="button" id="tr-otra">Llevar otra idea</button></div></div>`;
-  $('#tr-descargar').onclick = () => abrirDescargar({ titulo: 'Juicio de mi idea', mensajes: [{ rol: 'assistant', texto: textoJuicio(juicioActual) }], que: 'el resultado del juicio' });
+    ${(f.cambios || []).length ? `<h4>Las 3 mejoras más pedidas</h4><ol>${f.cambios.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+    ${f.riesgo_mayor ? `<h4>El contraargumento que debes saber responder</h4><p>${esc(f.riesgo_mayor)}</p>` : ''}
+    ${f.primer_paso ? `<h4>Para seguir investigando</h4><p>${esc(f.primer_paso)}</p>` : ''}
+    <div class="tr-acciones"><button class="boton" type="button" id="tr-descargar">⬇️ Descargar</button><button class="boton" type="button" id="tr-otra">Debatir otra idea</button></div></div>`;
+  $('#tr-descargar').onclick = () => abrirDescargar({ titulo: 'Debate de mi idea', mensajes: [{ rol: 'assistant', texto: textoJuicio(juicioActual) }], que: 'el resultado del debate' });
   $('#tr-otra').onclick = () => { $('#tr-juicio').classList.add('oculto'); $('#tr-idea').value = ''; $('#tr-idea').focus(); };
 }
 function textoJuicio(j) {
-  return `## Idea\n\n${j.idea || ''}\n\n## Veredicto: ${(VEREDICTO[j.veredicto] || '').replace(/^\S+\s/, '')}\n\nJurado: ${j.cuenta?.va ?? 0} a favor · ${j.cuenta?.va_con_cambios ?? 0} con cambios · ${j.cuenta?.no_va ?? 0} en contra\n\n${j.resumen || ''}\n\n### Los 3 cambios más pedidos\n\n${(j.cambios || []).map((x, i) => `${i + 1}. ${x}`).join('\n')}\n\n### Riesgo mayor\n\n${j.riesgo_mayor || ''}\n\n### Tu primer paso esta semana\n\n${j.primer_paso || ''}\n\n### Fiscalía\n\n${j.fiscalia || ''}\n\n### Defensa\n\n${j.defensa || ''}\n\n### Votos del jurado\n\n${(j.votos || []).map((v) => `- **${v.perfil}** (${VOTO_TXT[v.voto]}): ${v.razon}${v.cambio ? ' Cambio: ' + v.cambio : ''}`).join('\n')}\n\n_Es una opinión para pensar mejor tu idea, no es asesoría legal, contable ni financiera._`;
+  return `## Idea\n\n${j.idea || ''}\n\n## Conclusión: ${(VEREDICTO[j.veredicto] || '').replace(/^\S+\s/, '')}\n\nEvaluadores: ${j.cuenta?.va ?? 0} convencidos · ${j.cuenta?.va_con_cambios ?? 0} a medias · ${j.cuenta?.no_va ?? 0} no convencidos\n\n${j.resumen || ''}\n\n### Las 3 mejoras más pedidas\n\n${(j.cambios || []).map((x, i) => `${i + 1}. ${x}`).join('\n')}\n\n### El contraargumento que debes saber responder\n\n${j.riesgo_mayor || ''}\n\n### Para seguir investigando\n\n${j.primer_paso || ''}\n\n### Equipo a favor\n\n${j.defensa || ''}\n\n### Equipo en contra\n\n${j.fiscalia || ''}\n\n### Opinión de los evaluadores\n\n${(j.votos || []).map((v) => `- **${v.perfil}** (${VOTO_TXT[v.voto]}): ${v.razon}${v.cambio ? ' Cambio: ' + v.cambio : ''}`).join('\n')}\n\n_Ejercicio de debate hecho con Elio. Los evaluadores son perfiles simulados por la IA: revisa los datos con fuentes confiables._`;
 }
 $('#tr-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const idea = $('#tr-idea').value.trim();
   if (idea.length < 20) return toast('Cuenta tu idea con un poco más de detalle.');
-  if ((E.estado?.plan || 'libre') === 'libre' && !DEMO) { toast('«Lleva tu idea a juicio» es parte de Impulso y Ultra.'); return abrirPlanes(); }
-  const btn = $('#tr-enviar'); btn.disabled = true; btn.textContent = 'En juicio…';
-  $('#tr-juicio').classList.remove('oculto'); $('#tr-fallo').innerHTML = '<p class="nota">El tribunal está deliberando. Tarda menos de un minuto.</p>';
+  if ((E.estado?.plan || 'libre') === 'libre' && !DEMO) { toast('«Lleva tu idea a debate» es parte de Impulso y Ultra.'); return abrirPlanes(); }
+  const btn = $('#tr-enviar'); btn.disabled = true; btn.textContent = 'Debatiendo…';
+  $('#tr-juicio').classList.remove('oculto'); $('#tr-fallo').innerHTML = '<p class="nota">El debate está en marcha. Tarda menos de un minuto.</p>';
   $('#tr-jurado').innerHTML = ''; $('#tr-alegatos').classList.add('oculto'); $('#tr-votos').textContent = '0/12'; pasoTribunal('alegatos');
   const votos = []; let fiscalia = '', defensa = '', n = 0;
   try {
     if (DEMO) {
-      await new Promise((r) => setTimeout(r, 600)); fiscalia = '- Hay competencia de panaderías.\n- El reparto temprano es caro.'; defensa = '- Ahorra tiempo a familias ocupadas.\n- Se puede probar con poco dinero.';
+      await new Promise((r) => setTimeout(r, 600)); fiscalia = '- Puede distraer a los estudiantes.\n- No todos tienen celular.'; defensa = '- Permite buscar información al instante.\n- Prepara para el mundo digital.';
       $('#tr-fiscalia').innerHTML = md(fiscalia); $('#tr-defensa').innerHTML = md(defensa); $('#tr-alegatos').classList.remove('oculto'); pasoTribunal('jurado');
-      for (const [i, p] of ['Cliente que cuida cada sol', 'Dueña de bodega', 'Contador'].entries()) { await new Promise((r) => setTimeout(r, 300)); const v = { perfil: p, voto: ['va_con_cambios', 'va', 'no_va'][i], razon: 'Opinión de demostración.', cambio: 'Probar primero con 20 clientes.' }; votos.push(v); pintarVoto(v); $('#tr-votos').textContent = `${i + 1}/12`; }
-      pasoTribunal('listo'); pintarFallo({ veredicto: 'va_con_cambios', resumen: 'Demostración del veredicto.', cambios: ['Empezar con pedidos del día anterior', 'Cobrar el reparto aparte', 'Probar en un solo barrio'], riesgo_mayor: 'Que el reparto cueste más que la ganancia.', primer_paso: 'Ofrecerlo a 20 vecinos por WhatsApp esta semana.', cuenta: { va: 1, va_con_cambios: 1, no_va: 1 }, fiscalia, defensa, votos }, idea);
+      for (const [i, p] of ['Profesora de secundaria', 'Verificador de datos', 'Estudiante de una zona rural del Perú'].entries()) { await new Promise((r) => setTimeout(r, 300)); const v = { perfil: p, voto: ['va_con_cambios', 'va', 'no_va'][i], razon: 'Opinión de demostración.', cambio: '¿Qué reglas de uso propondrías?' }; votos.push(v); pintarVoto(v); $('#tr-votos').textContent = `${i + 1}/12`; }
+      pasoTribunal('listo'); pintarFallo({ veredicto: 'va_con_cambios', resumen: 'Demostración de la conclusión.', cambios: ['Proponer reglas claras de uso', 'Dar un ejemplo de clase real', 'Pensar en quienes no tienen celular'], riesgo_mayor: '¿Cómo evitar que se distraigan?', primer_paso: 'Busca un estudio sobre celulares en el aula en el repositorio de tu universidad o en SciELO.', cuenta: { va: 1, va_con_cambios: 1, no_va: 1 }, fiscalia, defensa, votos }, idea);
       return;
     }
     const s = (await sb.auth.getSession()).data;
-    const r = await fetch(`${CFG.SUPABASE_URL}/functions/v1/elio-tribunal`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY, 'x-elio-dispositivo': idDispositivo(), Authorization: `Bearer ${s.session.access_token}` }, body: JSON.stringify({ idea }) });
+    const r = await fetch(`${CFG.SUPABASE_URL}/functions/v1/elio-tribunal`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY, 'x-elio-dispositivo': idDispositivo(), Authorization: `Bearer ${s.session.access_token}` }, body: JSON.stringify({ idea, nivel: nivelDebate }) });
     if (!r.ok || !r.body) {
       const j = await r.json().catch(() => ({}));
-      $('#tr-juicio').classList.add('oculto'); toast(j.mensaje || 'No se pudo empezar el juicio.');
+      $('#tr-juicio').classList.add('oculto'); toast(j.mensaje || 'No se pudo empezar el debate.');
       if (j.mejora) abrirMejora(j.mensaje); if (j.codigo === 'dispositivo') abrirDispositivos(j.mensaje);
       return;
     }
@@ -1404,26 +1489,26 @@ $('#tr-form').addEventListener('submit', async (e) => {
         if (ev.tipo === 'paso') pasoTribunal(ev.paso);
         if (ev.tipo === 'alegatos') { fiscalia = ev.fiscalia; defensa = ev.defensa; $('#tr-fiscalia').innerHTML = md(fiscalia); $('#tr-defensa').innerHTML = md(defensa); $('#tr-alegatos').classList.remove('oculto'); }
         if (ev.tipo === 'voto') { votos.push(ev); pintarVoto(ev); $('#tr-votos').textContent = `${++n}/12`; }
-        if (ev.tipo === 'fallo') { pasoTribunal('listo'); pintarFallo({ ...ev, fiscalia, defensa, votos }, idea); if (ev.estado) { E.cred = ev.estado; pintarCreditos(); } toast(`Juicio listo ✔ Usó ${ev.creditos} créditos.`); }
+        if (ev.tipo === 'fallo') { pasoTribunal('listo'); pintarFallo({ ...ev, fiscalia, defensa, votos }, idea); if (ev.estado) { E.cred = ev.estado; pintarCreditos(); } toast(`Debate listo ✔ Usó ${ev.creditos} créditos.`); }
         if (ev.tipo === 'error') fallo = ev.mensaje;
       }
     }
     if (fallo) { $('#tr-fallo').innerHTML = `<p class="error-msg">${esc(fallo)}</p>`; }
     abrirTribunalCupo(); cargarJuicios();
   } catch (err) {
-    $('#tr-fallo').innerHTML = '<p class="error-msg">Se cortó la conexión. Si el juicio no terminó, no se cobró.</p>';
-  } finally { btn.disabled = false; btn.textContent = 'Llevar a juicio'; }
+    $('#tr-fallo').innerHTML = '<p class="error-msg">Se cortó la conexión. Si el debate no terminó, no se cobró.</p>';
+  } finally { btn.disabled = false; btn.textContent = 'Llevar a debate'; }
 });
 async function abrirTribunalCupo() { if (DEMO) return; const { data } = await sb.rpc('elio_mi_cupo_juicios'); if (data) $('#tr-cupo').textContent = `Te quedan ${Math.max(0, data.tope - data.usados)} de ${data.tope} juicios esta semana.`; }
 async function cargarJuicios() {
-  if (DEMO) { $('#tr-lista').innerHTML = '<p class="nota">Aquí verás tus juicios anteriores.</p>'; return; }
+  if (DEMO) { $('#tr-lista').innerHTML = '<p class="nota">Aquí verás tus debates anteriores.</p>'; return; }
   const { data } = await sb.from('juicios').select('id,idea,veredicto,resultado,creado').eq('estado', 'listo').order('creado', { ascending: false }).limit(20);
   const l = data || [];
-  $('#tr-lista').innerHTML = l.length ? l.map((j) => `<div class="b-doc"><div class="b-doc-cab"><b>${VEREDICTO[j.veredicto] || ''}</b><small>${new Date(j.creado).toLocaleDateString('es-PE', { day: 'numeric', month: 'short' })}</small><button class="boton" type="button" data-ver-juicio="${j.id}">Ver</button><button class="icono b-borrar" data-borrar-juicio="${j.id}" title="Borrar" aria-label="Borrar juicio">🗑</button></div><p>${esc(j.idea.slice(0, 160))}${j.idea.length > 160 ? '…' : ''}</p></div>`).join('')
-    : '<p class="nota">Todavía no llevas ninguna idea a juicio.</p>';
+  $('#tr-lista').innerHTML = l.length ? l.map((j) => `<div class="b-doc"><div class="b-doc-cab"><b>${VEREDICTO[j.veredicto] || ''}</b><small>${new Date(j.creado).toLocaleDateString('es-PE', { day: 'numeric', month: 'short' })}</small><button class="boton" type="button" data-ver-juicio="${j.id}">Ver</button><button class="icono b-borrar" data-borrar-juicio="${j.id}" title="Borrar" aria-label="Borrar debate">🗑</button></div><p>${esc(j.idea.slice(0, 160))}${j.idea.length > 160 ? '…' : ''}</p></div>`).join('')
+    : '<p class="nota">Todavía no llevas ninguna idea a debate.</p>';
   $('#tr-lista').onclick = async (e) => {
     const ver = e.target.dataset.verJuicio, borrar = e.target.dataset.borrarJuicio;
-    if (borrar) { if (!confirm('¿Borrar este juicio?')) return; const { error } = await sb.from('juicios').delete().eq('id', Number(borrar)); if (error) return toast('No se pudo borrar.'); return cargarJuicios(); }
+    if (borrar) { if (!confirm('¿Borrar este debate?')) return; const { error } = await sb.from('juicios').delete().eq('id', Number(borrar)); if (error) return toast('No se pudo borrar.'); return cargarJuicios(); }
     if (!ver) return;
     const j = l.find((x) => String(x.id) === ver); if (!j?.resultado) return;
     const R = j.resultado;
@@ -1843,6 +1928,13 @@ $('#p-borrar').addEventListener('click', async () => {
   if (!confirm('¿Borrar todo lo que Elio aprendió de ti? No se puede deshacer.')) return;
   if (!DEMO) { const { error } = await sb.rpc('elio_borrar_mis_intereses'); if (error) return toast('No se pudo borrar. Inténtalo de nuevo.'); }
   toast('Listo: se borró lo aprendido ✔'); abrirPrivacidad();
+});
+$('#p-voz-olvidar').addEventListener('click', () => {
+  const n = Object.keys(vozAprendido()).length;
+  if (!n) return toast('Elio todavía no aprendió nada de tu voz en este equipo.');
+  if (!confirm(`Elio olvidará ${n} corrección(es) de dictado guardadas en este equipo. ¿Continuar?`)) return;
+  try { localStorage.removeItem(VOZ_CLAVE); } catch {}
+  toast('Listo ✔ Elio olvidó lo aprendido de tu voz.');
 });
 $('#p-descargar').addEventListener('click', () => {
   if (!misDatos) return;
