@@ -517,9 +517,17 @@ function pulirDictado(t, final) {
   if (final) for (const [re, r] of VOZ_SIGNOS) x = x.replace(re, r);
   for (const [re, r] of VOZ_NOMBRES) x = x.replace(re, r);
   for (const [dicho, d] of Object.entries(vozAprendido())) if (d.n >= 2) x = x.replace(new RegExp(`(^|[\\s¿¡,.;:])${escRe(dicho)}(?=$|[\\s?!,.;:])`, 'gi'), `$1${d.a}`);
-  x = x.replace(/[ \t]+/g, ' ').replace(/ ([,.;:?!])/g, '$1').replace(/\n /g, '\n').trim();
-  x = x.replace(/(^|[.!?\n]\s*)([^.!?\n¿]+\?)/g, (_m, a, b) => a + '¿' + b.trimStart());   // pregunta sin «¿» al inicio
-  return x.replace(/(^|[.?!¿¡]\s*|\n)([a-záéíóúñ])/g, (_m, a, b) => a + b.toUpperCase());
+  x = x.replace(/[ \t]+/g, ' ').replace(/ ([,.;:?!])/g, '$1').replace(/\n /g, '\n').replace(/\?\s*\./g, '?').trim();
+  // Por oración: mayúscula inicial y, si es pregunta sin «¿», lo pone donde empieza la pregunta
+  // («Mi cliente fue despedido, ¿qué dice…?»: después de la última coma si ahí hay una palabra de pregunta; si no, al inicio).
+  const INTERROG = /,\s*((?:y |pero |entonces )?(?:qu[eé]|c[oó]mo|cu[aá]l(?:es)?|cu[aá]ndo|d[oó]nde|ad[oó]nde|qui[eé]n(?:es)?|cu[aá]nt[oa]s?|por qu[eé]|para qu[eé])(?![a-záéíóúñ]))/i;
+  return x.split(/(?<=[.!?\n])[ \t]*/).map((o) => {
+    if (/\?$/.test(o) && /[a-záéíóúñ]/i.test(o) && !o.includes('¿')) {
+      const m = o.match(new RegExp(INTERROG.source + '(?![\\s\\S]*,\\s*(?:qu[eé]|c[oó]mo|cu[aá]l|cu[aá]ndo|d[oó]nde|qui[eé]n|cu[aá]nt|por qu[eé]|para qu[eé]))', 'i'));
+      o = m ? o.slice(0, m.index) + ', ¿' + m[1].toLowerCase() + o.slice(m.index + m[0].length) : '¿' + o;
+    }
+    return o.replace(/^([¿¡\s]*)([a-záéíóúñ])/, (_m, a, b) => a + b.toUpperCase());
+  }).join(' ').replace(/ \n/g, '\n').replace(/\n /g, '\n');
 }
 // Aprende comparando lo dictado con lo que la persona envió (diferencias cortas de 1 a 3 palabras)
 function aprenderDeVoz(dicho, enviado) {
@@ -539,6 +547,7 @@ function aprenderDeVoz(dicho, enviado) {
   if (!cambios.length || cambios.length > 4) return;   // si cambió mucho, no fue corrección de voz sino otra idea
   const m = vozAprendido();
   for (const [dichoX, correcto] of cambios) {
+    if (/[\d@＠\[\]]/.test(correcto + dichoX)) continue;   // nunca aprende números, correos ni etiquetas (pueden ser datos personales)
     const original = enviado.match(new RegExp(correcto.split(' ').map(escRe).join('\\s+'), 'i'))?.[0] || correcto;
     const prev = m[dichoX];
     m[dichoX] = { a: original, n: prev && prev.a.toLowerCase() === original.toLowerCase() ? prev.n + 1 : 1 };
