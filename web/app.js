@@ -360,6 +360,9 @@ function burbujaElio() {
           const oir = document.createElement('button'); oir.textContent = '🔊 Escuchar'; oir.title = 'Leer la respuesta en voz alta';
           oir.onclick = () => leerEnVoz(t, oir); acc.append(oir);
         }
+        const des = document.createElement('button'); des.textContent = '⬇️ Descargar'; des.title = 'Descargar esta respuesta en PDF, Word o texto';
+        des.onclick = () => abrirDescargar({ titulo: ($('#titulo-chat')?.textContent || 'Respuesta de Elio').trim() || 'Respuesta de Elio', mensajes: [{ rol: 'assistant', texto: t }], que: 'esta respuesta' });
+        acc.append(des);
         if (mid && !E.invitado && !DEMO) acc.append(botonesValorar(mid));
         if (mid && E.cred?.plan === 'ultra') {
           const r = document.createElement('button'); r.textContent = '🌿 Rama desde aquí'; r.title = 'Copia el chat hasta esta respuesta para probar otro camino (máximo 5 ramas por chat)';
@@ -928,13 +931,10 @@ $('#menu-chat').addEventListener('click', async (e) => {
     toast('El chat volvió a tu lista ✔'); await cargarChats(); return verProyecto(proyecto);
   }
   if (op === 'descargar') {
-    const { data, error } = await sb.from('mensajes').select('rol,contenido,creado').eq('conversacion', id).order('id').limit(500);
+    const { data, error } = DEMO ? { data: [{ rol: 'user', contenido: 'Hola' }, { rol: 'assistant', contenido: '¡Hola! **Demo** de Elio.\n\n- Punto uno\n- Punto dos\n\n| Plan | Precio |\n|---|---|\n| Impulso | S/ 56.99 |' }] }
+      : await sb.from('mensajes').select('rol,contenido,creado').eq('conversacion', id).order('id').limit(500);
     if (error || !data?.length) return toast('No se pudo descargar este chat.');
-    const titulo = c?.titulo || 'Chat de Elio';
-    const txt = `# ${titulo}\n\n` + data.map((m) => `**${m.rol === 'user' ? 'Tú' : 'Elio'}** · ${new Date(m.creado).toLocaleString('es-PE')}\n\n${m.contenido}`).join('\n\n---\n\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/markdown;charset=utf-8' }));
-    a.download = titulo.replace(/[^\p{L}\p{N} _-]+/gu, '').slice(0, 50).trim() + '.md'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    return;
+    return abrirDescargar({ titulo: c?.titulo || 'Chat de Elio', mensajes: data.map((m) => ({ rol: m.rol, texto: m.contenido })), que: `el chat completo (${data.length} mensajes)` });
   }
   if (op === 'borrar') {
     if (!confirm('¿Borrar este chat? No se puede deshacer.')) return;
@@ -943,6 +943,36 @@ $('#menu-chat').addEventListener('click', async (e) => {
     if (E.conv === id) nuevoChat();
     if (proyecto) { await cargarProyectos(); verProyecto(proyecto); } else { E.chats = E.chats.filter((x) => x.id !== id); pintarChats(); }
   }
+});
+
+// ---------- Descargar en PDF, Word o texto (todo en el equipo de la persona) ----------
+let porDescargar = null;
+function abrirDescargar(datos) {
+  porDescargar = datos;
+  $('#descargar-que').textContent = `Vas a descargar ${datos.que}.`;
+  $('#descargar').classList.remove('oculto');
+}
+$('#descargar').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-formato]'); if (!b || !porDescargar) return;
+  const { titulo, mensajes } = porDescargar, formato = b.dataset.formato;
+  $$('#descargar [data-formato]').forEach((x) => { x.disabled = true; });
+  try {
+    const X = await import('./exportar.js?v=1');
+    if (formato === 'md') {
+      const txt = `# ${titulo}\n\n` + mensajes.map((m) => mensajes.length > 1 ? `**${m.rol === 'user' ? 'Tú' : 'Elio'}**\n\n${m.texto}` : m.texto).join('\n\n---\n\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/markdown;charset=utf-8' }));
+      a.download = X.nombreArchivo(titulo) + '.md'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    } else if (formato === 'pdf') {
+      X.exportarPDF({ titulo, escapar: esc, mensajes: mensajes.map((m) => ({ rol: m.rol, html: m.rol === 'user' ? `<p>${esc(m.texto).replace(/\n/g, '<br>')}</p>` : md(m.texto) })) });
+    } else {
+      toast('Armando tu documento de Word…');
+      await X.exportarWord({ titulo, mensajes, lexer: (t) => marked.lexer(t) });
+      toast('Listo ✔ Revisa tus descargas.');
+    }
+    $('#descargar').classList.add('oculto');
+  } catch (err) {
+    console.warn('descargar', err); toast('No se pudo descargar. Revisa tu conexión e inténtalo de nuevo.');
+  } finally { $$('#descargar [data-formato]').forEach((x) => { x.disabled = false; }); }
 });
 
 // ---------- Aviso de cookies (solo almacenamiento necesario; se muestra una vez) ----------

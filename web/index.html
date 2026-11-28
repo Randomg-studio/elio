@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Elio">
 <link rel="preload" href="fuentes/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=25">
+<link rel="stylesheet" href="app.css?v=26">
 </head>
 <body>
 <!-- Iconos (SVG reutilizables) -->
@@ -586,6 +586,21 @@
 </aside>
 
 <!-- Aviso de pago: por vencer, vencido (3 días de gracia) o pausado -->
+<!-- Descargar una respuesta o un chat (PDF, Word o texto) -->
+<div id="descargar" class="modal oculto" role="dialog" aria-modal="true" aria-labelledby="descargar-t">
+  <div class="modal-caja vidrio">
+    <button class="icono cerrar" data-cerrar aria-label="Cerrar">✕</button>
+    <h2 id="descargar-t">Descargar</h2>
+    <p class="nota" id="descargar-que"></p>
+    <div class="desc-opciones">
+      <button class="boton" type="button" data-formato="pdf"><b>📄 PDF</b><small>Para imprimir o enviar. Elige «Guardar como PDF».</small></button>
+      <button class="boton" type="button" data-formato="word"><b>📝 Word</b><small>Para seguir editando (.docx).</small></button>
+      <button class="boton" type="button" data-formato="md"><b>🗒️ Texto</b><small>Archivo simple (.md).</small></button>
+    </div>
+    <p class="nota">Se arma en tu equipo: el contenido no se envía a ningún servidor.</p>
+  </div>
+</div>
+
 <div id="aviso-pago" class="modal oculto" role="dialog" aria-modal="true" aria-labelledby="aviso-pago-t">
   <div class="modal-caja vidrio">
     <button class="icono cerrar" data-cerrar aria-label="Cerrar">✕</button>
@@ -689,6 +704,6 @@
 
 <div id="toast" role="status"></div>
 <script src="config.js?v=1"></script>
-<script type="module" src="app.js?v=42"></script>
+<script type="module" src="app.js?v=43"></script>
 </body>
 </html>
