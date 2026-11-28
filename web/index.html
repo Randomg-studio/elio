@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Elio">
 <link rel="preload" href="fuentes/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=28">
+<link rel="stylesheet" href="app.css?v=29">
 </head>
 <body>
 <!-- Iconos (SVG reutilizables) -->
@@ -494,6 +494,7 @@
       <button type="button" class="on" data-apest="citar" role="tab">✍️ Citar una fuente</button>
       <button type="button" data-apest="lista" role="tab">📚 Mis referencias</button>
       <button type="button" data-apest="formatos" role="tab">🏛️ Formatos de universidades</button>
+      <button type="button" data-apest="tesis" role="tab">🎯 Elegir tema de tesis</button>
     </div>
     <div id="ac-citar">
       <div class="a-fila"><input id="r-doi" placeholder="¿Tienes el DOI? Ej.: 10.1016/j.ejor.2020.01.001" aria-label="DOI"><button class="boton" type="button" id="r-buscar">Buscar datos</button></div>
@@ -512,6 +513,23 @@
     <div id="ac-lista" class="oculto">
       <div class="a-fila fin"><span class="r-estilos"><label><input type="radio" name="l-estilo" value="apa" checked> APA 7</label><label><input type="radio" name="l-estilo" value="vancouver"> Vancouver</label><label><input type="radio" name="l-estilo" value="iso"> ISO 690</label></span><button class="boton principal" type="button" id="l-copiar">Copiar lista</button></div>
       <div id="l-lista" class="b-lista"></div>
+    </div>
+    <div id="ac-tesis" class="oculto">
+      <p class="nota">Cuéntale a Elio tu carrera y 2 o 3 temas que te gustan. Cada tema pasa por 3 filtros (¿te interesa?, ¿lo conoces?, ¿tienes acceso a datos?) y Elio te propone <b>3 temas acotados</b> con su pregunta, objetivos y tipo de estudio. Elio <b>no inventa</b> autores ni fuentes: te dice <b>dónde buscar</b> (ALICIA, RENATI, SciELO, el repositorio de tu universidad…).</p>
+      <form id="ts-form" class="a-form">
+        <div class="a-fila"><input id="ts-carrera" maxlength="160" placeholder="Tu carrera (ej.: Administración)" aria-label="Carrera" required><input id="ts-univ" maxlength="160" placeholder="Universidad o instituto (opcional)" aria-label="Universidad"></div>
+        <select id="ts-nivel" aria-label="Tipo de trabajo"><option value="licenciatura">Tesis de licenciatura o título</option><option value="bachiller">Trabajo para el bachillerato</option><option value="maestria">Tesis de maestría</option><option value="tecnico">Trabajo de instituto técnico</option><option value="monografia">Monografía o proyecto escolar</option></select>
+      <div class="ts-fila"><input id="ts-tema1" maxlength="400" placeholder="Tema 1: ej. ventas por Yape en bodegas de Tarapoto" aria-label="Tema 1">
+        <span class="ts-filtros"><label><input type="checkbox" id="ts-int1"> Me interesa de verdad</label><label><input type="checkbox" id="ts-con1"> Lo conozco (clases, prácticas o trabajo)</label><label><input type="checkbox" id="ts-dat1"> Tengo acceso a datos y permisos</label></span></div>
+      <div class="ts-fila"><input id="ts-tema2" maxlength="400" placeholder="Tema 2 (opcional): ej. uso de celulares en clase" aria-label="Tema 2">
+        <span class="ts-filtros"><label><input type="checkbox" id="ts-int2"> Me interesa de verdad</label><label><input type="checkbox" id="ts-con2"> Lo conozco (clases, prácticas o trabajo)</label><label><input type="checkbox" id="ts-dat2"> Tengo acceso a datos y permisos</label></span></div>
+      <div class="ts-fila"><input id="ts-tema3" maxlength="400" placeholder="Tema 3 (opcional): ej. turismo en San Martín" aria-label="Tema 3">
+        <span class="ts-filtros"><label><input type="checkbox" id="ts-int3"> Me interesa de verdad</label><label><input type="checkbox" id="ts-con3"> Lo conozco (clases, prácticas o trabajo)</label><label><input type="checkbox" id="ts-dat3"> Tengo acceso a datos y permisos</label></span></div>
+        <div class="a-fila fin"><span class="nota" id="ts-cupo"></span><button class="boton principal" type="submit" id="ts-enviar">Proponer temas</button></div>
+      </form>
+      <div id="ts-resultado"></div>
+      <h3>Mis temas anteriores</h3>
+      <div id="ts-lista" class="b-lista"></div>
     </div>
     <div id="ac-formatos" class="oculto">
       <p class="nota">Solo mostramos formatos verificados en la guía oficial de cada universidad, con su enlace. Cada facultad puede tener cambios: confirma siempre con tu asesor la versión vigente.</p>
@@ -732,6 +750,6 @@
 
 <div id="toast" role="status"></div>
 <script src="config.js?v=1"></script>
-<script type="module" src="app.js?v=46"></script>
+<script type="module" src="app.js?v=47"></script>
 </body>
 </html>
