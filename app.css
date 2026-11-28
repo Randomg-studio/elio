@@ -508,3 +508,14 @@ body.es-invitado .enc-vincular{display:none}
 #ver-instalar[hidden]{display:none}
 
 #b-web.activo{background:rgba(0,198,235,.18);outline:1px solid #00C6EB}
+
+/* Memoria automática (SQL 29) */
+.recuerdo-nota{margin-top:10px;padding:8px 12px;border-radius:12px;background:rgba(0,198,235,.08);border:1px solid rgba(0,198,235,.25);font-size:13.5px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.recuerdo-nota span{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+.recuerdo-nota .enlace{font-size:13px;cursor:pointer}
+.p-rec{display:flex;gap:8px;align-items:center}
+.p-rec input,.p-rec-form input{flex:1;min-width:0;background:rgba(255,255,255,.05);border:1px solid var(--linea);border-radius:12px;color:var(--texto);padding:8px 10px;font:inherit;font-size:14px}
+.p-rec small{white-space:nowrap;opacity:.7}
+.p-rec-form{display:flex;gap:8px;margin:8px 0 2px;align-items:center}
+.p-rec-form .boton{flex:none;width:auto;margin:0}
+@media(max-width:520px){.p-rec{flex-wrap:wrap}.p-rec input{flex:1 1 100%}.p-rec small{margin-right:auto}}

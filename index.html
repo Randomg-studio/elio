@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Elio">
 <link rel="preload" href="fuentes/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=24">
+<link rel="stylesheet" href="app.css?v=25">
 </head>
 <body>
 <!-- Iconos (SVG reutilizables) -->
@@ -631,7 +631,12 @@
     <label class="interruptor" id="p-mejora-fila" hidden><input type="checkbox" id="p-mejora"><span><b>Ayúdanos a mejorar Elio</b><small>Opcional en Impulso y Ultra: guardamos tus conversaciones (sin claves ni datos bancarios) por 18 meses para mejorar Elio; el equipo puede revisarlas. Si lo apagas, se borran las que compartiste.</small></span></label>
     <p class="nota" id="p-mejora-libre" hidden>Plan gratis: tus conversaciones se guardan y se usan para mejorar Elio (lo aceptaste al entrar). Si prefieres que no, pásate a Impulso o Ultra.</p>
     <label class="interruptor"><input type="checkbox" id="p-ofertas"><span><b>Recibir ofertas de FlexGo Group</b><small>Podremos escribirte sobre servicios que encajan con lo que buscas.</small></span></label>
-    <h3>Lo que Elio sabe de ti</h3>
+    <h3>Lo que Elio recuerda de ti</h3>
+    <label class="interruptor"><input type="checkbox" id="p-memoria"><span><b>Memoria de Elio</b><small>Elio anota datos útiles que le cuentas (a qué te dedicas, tu ciudad, cómo prefieres que te responda) y te avisa cada vez con «📌 Recordé». También puedes decirle «recuerda que…» u «olvida que…». Nunca guarda salud, dinero personal, documentos, claves ni datos de otras personas, y no usa los chats de proyectos privados. Si la apagas, se borra todo lo recordado.</small></span></label>
+    <div id="p-recuerdos" class="p-lista"></div>
+    <form id="p-rec-form" class="p-rec-form"><input id="p-rec-texto" maxlength="200" placeholder="Agrega algo que Elio deba recordar (ej.: Tengo una bodega en Tarapoto)" aria-label="Nuevo recuerdo" autocomplete="off"><button class="boton" type="submit">Agregar</button></form>
+    <p class="nota" id="p-rec-cupo"></p>
+    <h3>Tus intereses (para recomendaciones)</h3>
     <div id="p-lista" class="p-lista"></div>
     <div class="p-acciones">
       <button class="boton" id="p-descargar" type="button">Descargar mis datos</button>
@@ -684,6 +689,6 @@
 
 <div id="toast" role="status"></div>
 <script src="config.js?v=1"></script>
-<script type="module" src="app.js?v=41"></script>
+<script type="module" src="app.js?v=42"></script>
 </body>
 </html>
