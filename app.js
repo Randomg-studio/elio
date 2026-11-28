@@ -1421,6 +1421,85 @@ const estiloDe = (n) => document.querySelector(`input[name=${n}]:checked`)?.valu
 function previa() { const d = leerForm(); $('#r-previa').innerHTML = d.titulo ? formatoRef($('#r-tipo').value, d, estiloDe('r-estilo')) : 'Completa los datos para ver la referencia.'; }
 ['#r-form', '.r-vista'].forEach((sel) => $(sel).addEventListener('input', previa));
 $('#r-form').addEventListener('change', previa); $$('input[name=r-estilo]').forEach((r) => r.addEventListener('change', previa));
+// ---------- Elegir tema de tesis (SQL 31): Elio propone 3 temas acotados y dice DÓNDE buscar (nunca inventa fuentes) ----------
+const FUENTE_TESIS = {
+  alicia: ['ALICIA (Concytec)', 'https://alicia.concytec.gob.pe/'], renati: ['RENATI (Sunedu)', 'https://renati.sunedu.gob.pe/'],
+  scielo: ['SciELO Perú', 'https://scielo.org.pe/'], redalyc: ['Redalyc', 'https://www.redalyc.org/'], google_academico: ['Google Académico', 'https://scholar.google.com/'],
+  inei: ['INEI', 'https://www.inei.gob.pe/'], bcrp: ['BCRP estadísticas', 'https://estadisticas.bcrp.gob.pe/'],
+  repositorio: ['Repositorio de tu universidad', ''], campo: ['Trabajo de campo (encuestas, entrevistas)', ''], ministerio: ['Ministerio del tema', ''],
+};
+let tesisActual = null;
+async function abrirTesis() {
+  if (DEMO) { $('#ts-cupo').textContent = 'Te quedan 5 de 5 esta semana.'; } else {
+    const { data } = await sb.rpc('elio_mi_cupo_tesis');
+    if (data) $('#ts-cupo').textContent = `Te quedan ${Math.max(0, data.tope - data.usados)} de ${data.tope} esta semana.`;
+  }
+  cargarTesis();
+}
+function pintarTesis(r, entrada) {
+  tesisActual = { ...r, entrada };
+  const fuentes = (t) => (t.fuentes || []).map((k) => { const [n, u] = FUENTE_TESIS[k] || [k, '']; const nom = k === 'ministerio' && t.ministerio ? t.ministerio : n; return u ? `<a href="${u}" target="_blank" rel="noopener noreferrer">${esc(nom)} ↗</a>` : `<span>${esc(nom)}</span>`; }).join('');
+  $('#ts-resultado').innerHTML = (r.temas || []).map((t, i) => `<div class="ts-tema"><h4>${i + 1}. ${esc(t.titulo)}</h4>
+      <p><b>Pregunta de investigación:</b> ${esc(t.pregunta)}</p>
+      <p><b>Objetivo general:</b> ${esc(t.objetivo_general)}</p>
+      ${(t.objetivos_especificos || []).length ? `<p><b>Objetivos específicos:</b></p><ul>${t.objetivos_especificos.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>` : ''}
+      <p><b>Tipo de estudio:</b> ${esc(t.tipo_estudio)} · <b>Población:</b> ${esc(t.poblacion)}</p>
+      <p><b>Por qué es viable:</b> ${esc(t.por_que_viable)}</p>
+      ${t.riesgo ? `<p><b>Ojo:</b> ${esc(t.riesgo)}</p>` : ''}
+      <p class="nota">Dónde buscar antecedentes y datos:</p><div class="ts-fuentes">${fuentes(t)}</div>
+      <div class="ts-acciones"><button class="boton" type="button" data-ts-usar="${i}">💬 Trabajar este tema con Elio</button></div></div>`).join('')
+    + (r.consejo ? `<p class="nota">💡 ${esc(r.consejo)}</p>` : '')
+    + `<div class="ts-acciones"><button class="boton" type="button" id="ts-descargar">⬇️ Descargar los 3 temas</button></div>
+    <p class="nota aviso-etico">Son propuestas para que elijas y conversen con tu asesor. El trabajo es tuyo: revisa cada dato con fuentes reales y cumple las reglas de tu institución sobre el uso de IA.</p>`;
+  $('#ts-descargar').onclick = () => abrirDescargar({ titulo: `Temas de tesis · ${entrada?.carrera || ''}`.trim(), mensajes: [{ rol: 'assistant', texto: textoTesis(tesisActual) }], que: 'las 3 propuestas de tema' });
+}
+function textoTesis(r) {
+  return (r.temas || []).map((t, i) => `## ${i + 1}. ${t.titulo}\n\n**Pregunta de investigación:** ${t.pregunta}\n\n**Objetivo general:** ${t.objetivo_general}\n\n**Objetivos específicos:**\n${(t.objetivos_especificos || []).map((o) => `- ${o}`).join('\n')}\n\n**Tipo de estudio:** ${t.tipo_estudio}\n\n**Población:** ${t.poblacion}\n\n**Por qué es viable:** ${t.por_que_viable}\n\n**Ojo:** ${t.riesgo || ''}\n\n**Dónde buscar:** ${(t.fuentes || []).map((k) => { const [n, u] = FUENTE_TESIS[k] || [k, '']; return (k === 'ministerio' && t.ministerio ? t.ministerio : n) + (u ? ` (${u})` : ''); }).join(' · ')}`).join('\n\n---\n\n')
+    + (r.consejo ? `\n\n---\n\n**Consejo:** ${r.consejo}` : '') + '\n\n_Propuestas hechas con Elio para conversar con tu asesor. El trabajo es tuyo: revisa cada dato con fuentes reales._';
+}
+$('#ts-resultado').addEventListener('click', (e) => {
+  const i = e.target.dataset.tsUsar; if (i === undefined || !tesisActual) return;
+  const t = tesisActual.temas[Number(i)];
+  $('#academico').classList.add('oculto'); nuevoChat();
+  enviar(`Elegí este tema de tesis y quiero planificarlo paso a paso (sin que lo escribas por mí):\n\nTítulo: ${t.titulo}\nPregunta: ${t.pregunta}\nObjetivo general: ${t.objetivo_general}\nTipo de estudio: ${t.tipo_estudio}\n\nAyúdame primero a revisar si la pregunta está bien planteada y qué debería buscar en ALICIA, RENATI y el repositorio de mi universidad.`, null);
+});
+$('#ts-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const temas = [1, 2, 3].map((n) => ({ tema: $('#ts-tema' + n).value.trim(), interes: $('#ts-int' + n).checked, conoce: $('#ts-con' + n).checked, datos: $('#ts-dat' + n).checked })).filter((t) => t.tema.length >= 3);
+  const entrada = { carrera: $('#ts-carrera').value.trim(), universidad: $('#ts-univ').value.trim(), nivel: $('#ts-nivel').value, temas };
+  if (entrada.carrera.length < 2) return toast('Escribe tu carrera.');
+  if (!temas.length) return toast('Escribe al menos un tema que te guste.');
+  const btn = $('#ts-enviar'); btn.disabled = true; const txt = btn.textContent; btn.textContent = 'Elio está pensando…';
+  $('#ts-resultado').innerHTML = '<p class="nota">Revisando tus temas con los 3 filtros… tarda unos segundos.</p>';
+  try {
+    if (DEMO) {
+      await new Promise((r) => setTimeout(r, 700));
+      return pintarTesis({ temas: [{ titulo: 'Uso de Yape y su relación con las ventas diarias en bodegas del distrito de Tarapoto, 2027', pregunta: '¿Qué relación existe entre el uso de Yape y las ventas diarias de las bodegas de Tarapoto?', objetivo_general: 'Determinar la relación entre el uso de Yape y las ventas diarias en bodegas de Tarapoto.', objetivos_especificos: ['Describir la frecuencia de uso de Yape', 'Medir las ventas diarias promedio', 'Relacionar ambas variables'], tipo_estudio: 'Cuantitativo, descriptivo correlacional', poblacion: 'Bodegas del distrito de Tarapoto', por_que_viable: 'Conoces el rubro y puedes encuestar a bodegueros cercanos.', riesgo: 'Que los dueños no quieran compartir cifras de ventas.', fuentes: ['alicia', 'renati', 'inei', 'campo'], ministerio: null }], consejo: 'Elige el tema donde ya tengas acceso a las personas o datos.' }, entrada);
+    }
+    const s = (await sb.auth.getSession()).data;
+    const r = await fetch(`${CFG.SUPABASE_URL}/functions/v1/elio-tesis`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY, 'x-elio-dispositivo': idDispositivo(), Authorization: `Bearer ${s.session.access_token}` }, body: JSON.stringify(entrada) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $('#ts-resultado').innerHTML = ''; toast(j.mensaje || 'No se pudo. Inténtalo de nuevo.'); if (j.mejora) abrirMejora(j.mensaje); if (j.codigo === 'dispositivo') abrirDispositivos(j.mensaje); return; }
+    pintarTesis(j, entrada);
+    if (j.estado) { E.cred = j.estado; pintarCreditos(); }
+    toast(`Listo ✔ Usó ${j.creditos} créditos.`); abrirTesis();
+  } catch { $('#ts-resultado').innerHTML = '<p class="error-msg">Se cortó la conexión. Si no salieron tus temas, no se cobró.</p>'; }
+  finally { btn.disabled = false; btn.textContent = txt; }
+});
+async function cargarTesis() {
+  if (DEMO) { $('#ts-lista').innerHTML = '<p class="nota">Aquí verás tus propuestas anteriores.</p>'; return; }
+  const { data } = await sb.from('temas_tesis').select('id,carrera,entrada,resultado,creado').eq('estado', 'listo').order('creado', { ascending: false }).limit(20);
+  const l = data || [];
+  $('#ts-lista').innerHTML = l.length ? l.map((t) => `<div class="b-doc"><div class="b-doc-cab"><b>🎯 ${esc(t.carrera)}</b><small>${new Date(t.creado).toLocaleDateString('es-PE', { day: 'numeric', month: 'short' })}</small><button class="boton" type="button" data-ts-ver="${t.id}">Ver</button><button class="icono b-borrar" data-ts-borrar="${t.id}" title="Borrar" aria-label="Borrar propuesta">🗑</button></div><p>${esc((t.resultado?.temas || []).map((x) => x.titulo).join(' · ').slice(0, 200))}</p></div>`).join('')
+    : '<p class="nota">Todavía no pides propuestas de tema.</p>';
+  $('#ts-lista').onclick = async (e) => {
+    const ver = e.target.dataset.tsVer, borrar = e.target.dataset.tsBorrar;
+    if (borrar) { if (!confirm('¿Borrar estas propuestas?')) return; const { error } = await sb.from('temas_tesis').delete().eq('id', Number(borrar)); if (error) return toast('No se pudo borrar.'); return cargarTesis(); }
+    const t = l.find((x) => String(x.id) === ver); if (!t?.resultado) return;
+    pintarTesis(t.resultado, t.entrada); $('#ts-resultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+}
+
 // ---------- Lleva tu idea a debate (educativo, SQL 30; el «juicio» legal es de NormaGo) ----------
 const VEREDICTO = { va: '✅ Argumento sólido', va_con_cambios: '🟡 Sólido, con mejoras', no_va: '🔁 Necesita más trabajo' };
 const VOTO_TXT = { va: 'Me convence', va_con_cambios: 'Me convence a medias', no_va: 'No me convence' };
@@ -1535,7 +1614,8 @@ $('#m-academico').addEventListener('click', () => {
 });
 $$('[data-apest]').forEach((b) => b.addEventListener('click', () => {
   $$('[data-apest]').forEach((x) => x.classList.toggle('on', x === b));
-  ['citar', 'lista', 'formatos'].forEach((k) => $('#ac-' + k).classList.toggle('oculto', b.dataset.apest !== k));
+  ['citar', 'lista', 'formatos', 'tesis'].forEach((k) => $('#ac-' + k).classList.toggle('oculto', b.dataset.apest !== k));
+  if (b.dataset.apest === 'tesis') abrirTesis();
   if (b.dataset.apest === 'lista') cargarRefs();
   if (b.dataset.apest === 'formatos') pintarFormatos();
 }));
