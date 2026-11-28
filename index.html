@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Elio">
 <link rel="preload" href="fuentes/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=31">
+<link rel="stylesheet" href="app.css?v=32">
 </head>
 <body>
 <!-- Iconos (SVG reutilizables) -->
@@ -468,7 +468,7 @@
     <div class="ag-tareas">
       <button type="button" class="ag-tarea on" data-tarea="presentacion"><b>📊 Crear presentación</b><small>Esquema con notas para exponer y PowerPoint listo para descargar.</small></button>
       <button type="button" class="ag-tarea" data-tarea="datos"><b>🧹 Revisar datos de un Excel</b><small>Encuentra repetidos, vacíos y errores, y te dice cómo corregirlos. <em>Ultra</em></small></button>
-      <button type="button" class="ag-tarea" disabled><b>🔎 Investigar en la web con fuentes</b><small><em class="pronto-tag">Muy pronto</em></small></button>
+      <button type="button" class="ag-tarea" data-tarea="investigacion"><b>🔎 Investigar en la web con fuentes</b><small>Busca en internet y te entrega un informe con cada dato y su fuente. <em>Ultra</em></small></button>
     </div>
     <form id="ag-form" class="a-form">
       <input id="ag-tema" maxlength="300" placeholder="Tema de la presentación (ej.: El ciclo del agua · Plan de ventas de mi bodega)" aria-label="Tema" required>
@@ -482,6 +482,11 @@
       <p class="nota">Sube un Excel (.xlsx) o CSV de hasta 5 MB. <b>Se revisa en tu equipo: el archivo no se sube.</b> A Elio solo le llegan los conteos y los nombres de las columnas para escribir el informe.</p>
       <label class="boton" id="ag-datos-btn"><input type="file" id="ag-datos-archivo" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden>📂 Elegir archivo</label>
       <div id="ag-datos-conteo"></div>
+    </form>
+    <form id="ag-inv-form" class="a-form oculto">
+      <textarea id="ag-inv-pregunta" rows="3" maxlength="600" placeholder="¿Qué quieres investigar? Ej.: ¿Cuántos turistas llegaron a San Martín en 2025 y de dónde vinieron? · Requisitos para formalizar una bodega en el Perú" aria-label="Pregunta" required></textarea>
+      <select id="ag-inv-prof" aria-label="Profundidad"><option value="rapida">Rápida · hasta 4 búsquedas</option><option value="completa">Completa · hasta 8 búsquedas</option></select>
+      <div class="a-fila fin"><span class="nota">Elio solo usa lo que encuentra y cita cada dato. Revisa siempre las fuentes.</span><button class="boton principal" type="submit">Ver el plan</button></div>
     </form>
     <div id="ag-plan" class="ag-plan oculto">
       <h3>Plan de la tarea</h3>
@@ -790,6 +795,6 @@
 
 <div id="toast" role="status"></div>
 <script src="config.js?v=1"></script>
-<script type="module" src="app.js?v=50"></script>
+<script type="module" src="app.js?v=51"></script>
 </body>
 </html>
