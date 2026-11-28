@@ -482,7 +482,7 @@ function leerEnVoz(texto, boton) {
   boton.classList.add('leyendo'); boton.textContent = '⏹ Detener'; boton.dataset.sonando = '1';
   speechSynthesis.speak(u);
 }
-// Dictado mejorado (29-nov-2026):
+// Dictado mejorado (28-nov-2026):
 //  - Escucha seguido (no se corta en la primera pausa) y se detiene solo tras ~3 s de silencio o al tocar el micrófono.
 //  - Entiende signos dichos en voz: «coma», «punto», «dos puntos», «signo de pregunta», «nueva línea»…
 //  - Escribe bien los nombres de FlexGo (Elio, NormaGo, KipuGo, CreaGo, Logrin, Kivo) y pone mayúsculas.
