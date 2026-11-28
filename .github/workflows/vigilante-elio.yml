@@ -1,0 +1,44 @@
+# Vigilante de Elio: cada 10 minutos revisa que la web, las funciones del servidor y la base de datos respondan.
+# No llama a la IA (no gasta). Si algo falla dos veces seguidas (con 1 minuto de diferencia), el trabajo falla y
+# GitHub le manda un correo al dueño del repositorio. Usa solo la clave pública (publishable), nunca secretos.
+name: Vigilante de Elio
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}
+concurrency: { group: vigilante-elio, cancel-in-progress: false }
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Revisar Elio
+        env:
+          WEB: https://elio.flexgogroup.com
+          API: https://dpipmmocrooizngopayz.supabase.co
+          KEY: sb_publishable_sN1BFTi0lGSGaQO4aw5UGg_KddEbewg
+        run: |
+          revisar() {
+            fallas=""
+            # 1) La página carga y es Elio
+            c=$(curl -s -o /tmp/web.html -w "%{http_code}" --max-time 20 "$WEB/?vigilante=$RANDOM")
+            [ "$c" = "200" ] && grep -q "Elio" /tmp/web.html || fallas="$fallas web($c)"
+            # 2) Las funciones del servidor arrancan (OPTIONS no llama a la IA)
+            for f in elio-chat elio-biblioteca elio-logrin; do
+              c=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 -X OPTIONS -H "Origin: $WEB" "$API/functions/v1/$f")
+              [ "$c" = "200" ] || fallas="$fallas $f($c)"
+            done
+            c=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$API/functions/v1/resenas-puente")
+            [ "$c" = "405" ] || fallas="$fallas resenas-puente($c)"
+            # 3) La base de datos responde (consulta pública de reseñas)
+            c=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 -X POST -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}' "$API/rest/v1/rpc/elio_resenas_publicas")
+            [ "$c" = "200" ] || fallas="$fallas base_de_datos($c)"
+            echo "$fallas"
+          }
+          f1=$(revisar)
+          if [ -z "$f1" ]; then echo "✅ Elio funciona"; echo "✅ Elio funciona ($(date -u +%H:%M) UTC)" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          echo "Primera revisión con fallas:$f1. Reviso de nuevo en 60 s…"; sleep 60
+          f2=$(revisar)
+          if [ -z "$f2" ]; then echo "✅ Se recuperó solo (falla pasajera:$f1)"; exit 0; fi
+          echo "❌ ELIO CON PROBLEMAS:$f2" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1

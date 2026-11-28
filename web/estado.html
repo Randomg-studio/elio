@@ -1,0 +1,36 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Estado de Elio</title><link rel="icon" href="img/Elio_Icono-48.png">
+<style>
+:root{--fondo:#F1F6FB;--texto:#18283F;--caja:#fff;--borde:#dbe5f1;--ok:#0a8f5a;--mal:#c62828;--esp:#8a6d00}
+@media(prefers-color-scheme:dark){:root{--fondo:#0b1830;--texto:#e6eef9;--caja:#11223f;--borde:#22385c;--ok:#3ddc97;--mal:#ff6b6b;--esp:#ffd166}}
+body{font-family:Manrope,system-ui,sans-serif;max-width:640px;margin:0 auto;padding:32px 16px;background:var(--fondo);color:var(--texto);line-height:1.5}
+h1{display:flex;align-items:center;gap:10px;font-size:24px}h1 img{width:40px;height:40px}
+.fila{display:flex;justify-content:space-between;align-items:center;background:var(--caja);border:1px solid var(--borde);border-radius:12px;padding:14px 16px;margin:8px 0}
+.ok{color:var(--ok);font-weight:700}.mal{color:var(--mal);font-weight:700}.esp{color:var(--esp);font-weight:700}
+.nota{opacity:.75;font-size:14px}a{color:inherit}
+</style></head><body>
+<h1><img src="img/Elio_Avatar-160.webp" alt="">Estado de Elio</h1>
+<p id="resumen" class="esp">Revisando…</p>
+<div class="fila"><span>Página de Elio</span><span id="s-web" class="esp">…</span></div>
+<div class="fila"><span>Chat (respuestas)</span><span id="s-chat" class="esp">…</span></div>
+<div class="fila"><span>Biblioteca y Mi día</span><span id="s-bib" class="esp">…</span></div>
+<div class="fila"><span>Cuentas y datos</span><span id="s-db" class="esp">…</span></div>
+<p class="nota">Esta página revisa en este momento, desde tu equipo, que cada parte de Elio responda. Además, un vigilante automático revisa Elio cada 10 minutos y nos avisa si algo falla. Revisado: <span id="hora"></span>. <a href="./">Volver a Elio</a></p>
+<script>
+const API = 'https://dpipmmocrooizngopayz.supabase.co', KEY = 'sb_publishable_sN1BFTi0lGSGaQO4aw5UGg_KddEbewg';
+const marca = (id, ok) => { const e = document.getElementById(id); e.textContent = ok ? 'Funciona' : 'Con problemas'; e.className = ok ? 'ok' : 'mal'; return ok; };
+const probar = async (url, op = {}, esperado = [200]) => { try { const r = await fetch(url, { ...op, cache: 'no-store', signal: AbortSignal.timeout(15000) }); return esperado.includes(r.status); } catch { return false; } };
+(async () => {
+  const res = await Promise.all([
+    probar('./?estado=' + Date.now()),
+    probar(API + '/functions/v1/elio-chat', { method: 'OPTIONS' }),
+    probar(API + '/functions/v1/elio-biblioteca', { method: 'OPTIONS' }),
+    probar(API + '/rest/v1/rpc/elio_resenas_publicas', { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: '{}' }),
+  ]);
+  const ok = [marca('s-web', res[0]), marca('s-chat', res[1]), marca('s-bib', res[2]), marca('s-db', res[3])].every(Boolean);
+  const r = document.getElementById('resumen');
+  r.textContent = ok ? '✅ Todo funciona con normalidad.' : '⚠️ Hay un problema. Ya nos llegó el aviso y lo estamos revisando.';
+  r.className = ok ? 'ok' : 'mal';
+  document.getElementById('hora').textContent = new Date().toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' });
+})();
+</script>
+</body></html>
