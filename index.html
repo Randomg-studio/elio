@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Elio">
 <link rel="preload" href="fuentes/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=26">
+<link rel="stylesheet" href="app.css?v=27">
 </head>
 <body>
 <!-- Iconos (SVG reutilizables) -->
@@ -118,6 +118,7 @@
       <button id="m-herramientas"><svg><use href="#i-cuadros"/></svg>Mi día<em class="nuevo">Nuevo</em></button>
       <button id="m-biblioteca"><svg><use href="#i-capas"/></svg>Biblioteca<em class="nuevo">Nuevo</em></button>
       <button id="m-academico"><svg><use href="#i-lapiz"/></svg>Trabajos académicos<em class="nuevo">Nuevo</em></button>
+      <button id="m-tribunal"><span class="ic-emoji" aria-hidden="true">⚖️</span>Lleva tu idea a juicio<em class="nuevo">Nuevo</em></button>
       <button id="ver-proyectos"><svg><use href="#i-carpeta"/></svg>Mis proyectos<em>Ultra</em></button>
     </nav>
     <div class="lat-recientes">
@@ -457,6 +458,31 @@
   </div>
 </div>
 
+<!-- Lleva tu idea a juicio (Tribunal de ideas, SQL 30) -->
+<div id="tribunal" class="modal oculto" role="dialog" aria-modal="true" aria-labelledby="tribunal-t">
+  <div class="modal-caja ancha vidrio">
+    <button class="icono cerrar" data-cerrar aria-label="Cerrar">✕</button>
+    <h2 id="tribunal-t">⚖️ Lleva tu idea a juicio</h2>
+    <p class="nota">Escribe una idea de negocio, un precio o una decisión. Una <b>fiscalía</b> busca sus puntos débiles, una <b>defensa</b> muestra lo mejor, <b>12 jurados</b> con miradas distintas votan por separado y un <b>juez</b> da el veredicto con los 3 cambios más pedidos.</p>
+    <p class="nota aviso-etico">Es una opinión para pensar mejor tu idea, no es asesoría legal, contable ni financiera.</p>
+    <form id="tr-form">
+      <textarea id="tr-idea" rows="4" maxlength="3000" placeholder="Ej.: Quiero vender desayunos a domicilio en Tarapoto a S/ 12, de lunes a sábado de 6 a 9 a. m., con pedidos por WhatsApp." aria-label="Tu idea"></textarea>
+      <div class="a-fila fin"><span class="nota" id="tr-cupo"></span><button class="boton principal" type="submit" id="tr-enviar">Llevar a juicio</button></div>
+    </form>
+    <div id="tr-juicio" class="tr-juicio oculto" aria-live="polite">
+      <ol class="tr-pasos"><li data-paso="alegatos">Fiscalía y defensa</li><li data-paso="jurado">Jurado <span id="tr-votos">0/12</span></li><li data-paso="juez">Veredicto</li></ol>
+      <div id="tr-fallo"></div>
+      <div class="tr-alegatos oculto" id="tr-alegatos">
+        <details><summary>🔴 Lo que dijo la fiscalía</summary><div id="tr-fiscalia"></div></details>
+        <details><summary>🟢 Lo que dijo la defensa</summary><div id="tr-defensa"></div></details>
+      </div>
+      <div id="tr-jurado" class="tr-jurado"></div>
+    </div>
+    <h3>Mis juicios</h3>
+    <div id="tr-lista" class="b-lista"></div>
+  </div>
+</div>
+
 <!-- Trabajos académicos (citas y formatos) -->
 <div id="academico" class="modal oculto" role="dialog" aria-modal="true" aria-labelledby="academico-t">
   <div class="modal-caja ancha vidrio">
@@ -704,6 +730,6 @@
 
 <div id="toast" role="status"></div>
 <script src="config.js?v=1"></script>
-<script type="module" src="app.js?v=43"></script>
+<script type="module" src="app.js?v=44"></script>
 </body>
 </html>

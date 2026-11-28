@@ -1329,6 +1329,112 @@ const estiloDe = (n) => document.querySelector(`input[name=${n}]:checked`)?.valu
 function previa() { const d = leerForm(); $('#r-previa').innerHTML = d.titulo ? formatoRef($('#r-tipo').value, d, estiloDe('r-estilo')) : 'Completa los datos para ver la referencia.'; }
 ['#r-form', '.r-vista'].forEach((sel) => $(sel).addEventListener('input', previa));
 $('#r-form').addEventListener('change', previa); $$('input[name=r-estilo]').forEach((r) => r.addEventListener('change', previa));
+// ---------- Lleva tu idea a juicio (Tribunal de ideas, SQL 30) ----------
+const VEREDICTO = { va: '✅ Va', va_con_cambios: '🟡 Va con cambios', no_va: '⛔ No va' };
+const VOTO_TXT = { va: 'A favor', va_con_cambios: 'Con cambios', no_va: 'En contra' };
+let juicioActual = null;
+async function abrirTribunal() {
+  if (!E.sesion && !DEMO) return pedirCuenta('Crea tu cuenta para llevar tus ideas a juicio (parte de Impulso y Ultra).');
+  cerrarLateral(); $('#tribunal').classList.remove('oculto');
+  if ((E.estado?.plan || 'libre') === 'libre') { $('#tr-cupo').textContent = 'Disponible en Impulso (2 por semana) y Ultra (5 por semana).'; }
+  else if (!DEMO) {
+    const { data } = await sb.rpc('elio_mi_cupo_juicios');
+    if (data) $('#tr-cupo').textContent = `Te quedan ${Math.max(0, data.tope - data.usados)} de ${data.tope} juicios esta semana.`;
+  } else $('#tr-cupo').textContent = 'Te quedan 2 de 2 juicios esta semana.';
+  cargarJuicios();
+}
+$('#m-tribunal').addEventListener('click', abrirTribunal);
+function pasoTribunal(paso) {
+  const orden = ['alegatos', 'jurado', 'juez'], k = orden.indexOf(paso);
+  $$('.tr-pasos li').forEach((li, i) => { li.classList.toggle('hecho', i < k || paso === 'listo'); li.classList.toggle('activo', i === k); });
+}
+function pintarVoto(v) {
+  const d = document.createElement('div'); d.className = 'tr-voto ' + v.voto;
+  d.innerHTML = `<b>${esc(v.perfil)}</b><span class="tr-v">${VOTO_TXT[v.voto] || ''}</span><p>${esc(v.razon)}</p>${v.cambio ? `<small>Cambio: ${esc(v.cambio)}</small>` : ''}`;
+  $('#tr-jurado').append(d);
+}
+function pintarFallo(f, idea) {
+  juicioActual = { ...f, idea };
+  $('#tr-fallo').innerHTML = `<div class="tr-fallo"><span class="tr-veredicto ${f.veredicto}">${VEREDICTO[f.veredicto] || ''}</span>
+    <p class="tr-cuenta">Jurado: ${f.cuenta?.va ?? 0} a favor · ${f.cuenta?.va_con_cambios ?? 0} con cambios · ${f.cuenta?.no_va ?? 0} en contra</p>
+    <p>${esc(f.resumen)}</p>
+    ${(f.cambios || []).length ? `<h4>Los 3 cambios más pedidos</h4><ol>${f.cambios.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+    ${f.riesgo_mayor ? `<h4>Riesgo mayor</h4><p>${esc(f.riesgo_mayor)}</p>` : ''}
+    ${f.primer_paso ? `<h4>Tu primer paso esta semana</h4><p>${esc(f.primer_paso)}</p>` : ''}
+    <div class="tr-acciones"><button class="boton" type="button" id="tr-descargar">⬇️ Descargar</button><button class="boton" type="button" id="tr-otra">Llevar otra idea</button></div></div>`;
+  $('#tr-descargar').onclick = () => abrirDescargar({ titulo: 'Juicio de mi idea', mensajes: [{ rol: 'assistant', texto: textoJuicio(juicioActual) }], que: 'el resultado del juicio' });
+  $('#tr-otra').onclick = () => { $('#tr-juicio').classList.add('oculto'); $('#tr-idea').value = ''; $('#tr-idea').focus(); };
+}
+function textoJuicio(j) {
+  return `## Idea\n\n${j.idea || ''}\n\n## Veredicto: ${(VEREDICTO[j.veredicto] || '').replace(/^\S+\s/, '')}\n\nJurado: ${j.cuenta?.va ?? 0} a favor · ${j.cuenta?.va_con_cambios ?? 0} con cambios · ${j.cuenta?.no_va ?? 0} en contra\n\n${j.resumen || ''}\n\n### Los 3 cambios más pedidos\n\n${(j.cambios || []).map((x, i) => `${i + 1}. ${x}`).join('\n')}\n\n### Riesgo mayor\n\n${j.riesgo_mayor || ''}\n\n### Tu primer paso esta semana\n\n${j.primer_paso || ''}\n\n### Fiscalía\n\n${j.fiscalia || ''}\n\n### Defensa\n\n${j.defensa || ''}\n\n### Votos del jurado\n\n${(j.votos || []).map((v) => `- **${v.perfil}** (${VOTO_TXT[v.voto]}): ${v.razon}${v.cambio ? ' Cambio: ' + v.cambio : ''}`).join('\n')}\n\n_Es una opinión para pensar mejor tu idea, no es asesoría legal, contable ni financiera._`;
+}
+$('#tr-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const idea = $('#tr-idea').value.trim();
+  if (idea.length < 20) return toast('Cuenta tu idea con un poco más de detalle.');
+  if ((E.estado?.plan || 'libre') === 'libre' && !DEMO) { toast('«Lleva tu idea a juicio» es parte de Impulso y Ultra.'); return abrirPlanes(); }
+  const btn = $('#tr-enviar'); btn.disabled = true; btn.textContent = 'En juicio…';
+  $('#tr-juicio').classList.remove('oculto'); $('#tr-fallo').innerHTML = '<p class="nota">El tribunal está deliberando. Tarda menos de un minuto.</p>';
+  $('#tr-jurado').innerHTML = ''; $('#tr-alegatos').classList.add('oculto'); $('#tr-votos').textContent = '0/12'; pasoTribunal('alegatos');
+  const votos = []; let fiscalia = '', defensa = '', n = 0;
+  try {
+    if (DEMO) {
+      await new Promise((r) => setTimeout(r, 600)); fiscalia = '- Hay competencia de panaderías.\n- El reparto temprano es caro.'; defensa = '- Ahorra tiempo a familias ocupadas.\n- Se puede probar con poco dinero.';
+      $('#tr-fiscalia').innerHTML = md(fiscalia); $('#tr-defensa').innerHTML = md(defensa); $('#tr-alegatos').classList.remove('oculto'); pasoTribunal('jurado');
+      for (const [i, p] of ['Cliente que cuida cada sol', 'Dueña de bodega', 'Contador'].entries()) { await new Promise((r) => setTimeout(r, 300)); const v = { perfil: p, voto: ['va_con_cambios', 'va', 'no_va'][i], razon: 'Opinión de demostración.', cambio: 'Probar primero con 20 clientes.' }; votos.push(v); pintarVoto(v); $('#tr-votos').textContent = `${i + 1}/12`; }
+      pasoTribunal('listo'); pintarFallo({ veredicto: 'va_con_cambios', resumen: 'Demostración del veredicto.', cambios: ['Empezar con pedidos del día anterior', 'Cobrar el reparto aparte', 'Probar en un solo barrio'], riesgo_mayor: 'Que el reparto cueste más que la ganancia.', primer_paso: 'Ofrecerlo a 20 vecinos por WhatsApp esta semana.', cuenta: { va: 1, va_con_cambios: 1, no_va: 1 }, fiscalia, defensa, votos }, idea);
+      return;
+    }
+    const s = (await sb.auth.getSession()).data;
+    const r = await fetch(`${CFG.SUPABASE_URL}/functions/v1/elio-tribunal`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY, 'x-elio-dispositivo': idDispositivo(), Authorization: `Bearer ${s.session.access_token}` }, body: JSON.stringify({ idea }) });
+    if (!r.ok || !r.body) {
+      const j = await r.json().catch(() => ({}));
+      $('#tr-juicio').classList.add('oculto'); toast(j.mensaje || 'No se pudo empezar el juicio.');
+      if (j.mejora) abrirMejora(j.mensaje); if (j.codigo === 'dispositivo') abrirDispositivos(j.mensaje);
+      return;
+    }
+    const lector = r.body.getReader(), dec = new TextDecoder(); let buf = '', fallo = null;
+    while (true) {
+      const { value, done } = await lector.read(); if (done) break;
+      buf += dec.decode(value, { stream: true }); let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const linea = buf.slice(0, i).replace(/^data: /, ''); buf = buf.slice(i + 2);
+        let ev; try { ev = JSON.parse(linea); } catch { continue; }
+        if (ev.tipo === 'aviso') toast(ev.t);
+        if (ev.tipo === 'paso') pasoTribunal(ev.paso);
+        if (ev.tipo === 'alegatos') { fiscalia = ev.fiscalia; defensa = ev.defensa; $('#tr-fiscalia').innerHTML = md(fiscalia); $('#tr-defensa').innerHTML = md(defensa); $('#tr-alegatos').classList.remove('oculto'); }
+        if (ev.tipo === 'voto') { votos.push(ev); pintarVoto(ev); $('#tr-votos').textContent = `${++n}/12`; }
+        if (ev.tipo === 'fallo') { pasoTribunal('listo'); pintarFallo({ ...ev, fiscalia, defensa, votos }, idea); if (ev.estado) { E.cred = ev.estado; pintarCreditos(); } toast(`Juicio listo ✔ Usó ${ev.creditos} créditos.`); }
+        if (ev.tipo === 'error') fallo = ev.mensaje;
+      }
+    }
+    if (fallo) { $('#tr-fallo').innerHTML = `<p class="error-msg">${esc(fallo)}</p>`; }
+    abrirTribunalCupo(); cargarJuicios();
+  } catch (err) {
+    $('#tr-fallo').innerHTML = '<p class="error-msg">Se cortó la conexión. Si el juicio no terminó, no se cobró.</p>';
+  } finally { btn.disabled = false; btn.textContent = 'Llevar a juicio'; }
+});
+async function abrirTribunalCupo() { if (DEMO) return; const { data } = await sb.rpc('elio_mi_cupo_juicios'); if (data) $('#tr-cupo').textContent = `Te quedan ${Math.max(0, data.tope - data.usados)} de ${data.tope} juicios esta semana.`; }
+async function cargarJuicios() {
+  if (DEMO) { $('#tr-lista').innerHTML = '<p class="nota">Aquí verás tus juicios anteriores.</p>'; return; }
+  const { data } = await sb.from('juicios').select('id,idea,veredicto,resultado,creado').eq('estado', 'listo').order('creado', { ascending: false }).limit(20);
+  const l = data || [];
+  $('#tr-lista').innerHTML = l.length ? l.map((j) => `<div class="b-doc"><div class="b-doc-cab"><b>${VEREDICTO[j.veredicto] || ''}</b><small>${new Date(j.creado).toLocaleDateString('es-PE', { day: 'numeric', month: 'short' })}</small><button class="boton" type="button" data-ver-juicio="${j.id}">Ver</button><button class="icono b-borrar" data-borrar-juicio="${j.id}" title="Borrar" aria-label="Borrar juicio">🗑</button></div><p>${esc(j.idea.slice(0, 160))}${j.idea.length > 160 ? '…' : ''}</p></div>`).join('')
+    : '<p class="nota">Todavía no llevas ninguna idea a juicio.</p>';
+  $('#tr-lista').onclick = async (e) => {
+    const ver = e.target.dataset.verJuicio, borrar = e.target.dataset.borrarJuicio;
+    if (borrar) { if (!confirm('¿Borrar este juicio?')) return; const { error } = await sb.from('juicios').delete().eq('id', Number(borrar)); if (error) return toast('No se pudo borrar.'); return cargarJuicios(); }
+    if (!ver) return;
+    const j = l.find((x) => String(x.id) === ver); if (!j?.resultado) return;
+    const R = j.resultado;
+    $('#tr-juicio').classList.remove('oculto'); pasoTribunal('listo'); $('#tr-votos').textContent = `${(R.votos || []).length}/12`;
+    $('#tr-fiscalia').innerHTML = md(R.fiscalia || ''); $('#tr-defensa').innerHTML = md(R.defensa || ''); $('#tr-alegatos').classList.remove('oculto');
+    $('#tr-jurado').innerHTML = ''; (R.votos || []).forEach(pintarVoto);
+    pintarFallo({ ...R.fallo, fiscalia: R.fiscalia, defensa: R.defensa, votos: R.votos }, j.idea);
+    $('#tr-juicio').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+}
+
 $('#m-academico').addEventListener('click', () => {
   if (!E.sesion) return pedirCuenta('Crea tu cuenta gratis para guardar tus referencias y usar los formatos.');
   cerrarLateral(); $('#academico').classList.remove('oculto'); contarRefs(); pintarFormatos();

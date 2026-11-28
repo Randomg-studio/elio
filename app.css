@@ -524,3 +524,29 @@ body.es-invitado .enc-vincular{display:none}
 .desc-opciones{display:grid;gap:8px;margin:10px 0}
 .desc-opciones .boton{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;width:100%;padding:12px 14px}
 .desc-opciones small{font-weight:400;opacity:.75;font-size:12.5px}
+
+/* Lleva tu idea a juicio (SQL 30) */
+.ic-emoji{width:20px;text-align:center;font-size:16px;line-height:1}
+#tr-idea{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--linea);border-radius:14px;padding:12px;font:inherit;color:var(--texto);resize:vertical}
+.tr-juicio{margin-top:14px;border:1px solid var(--linea);border-radius:16px;padding:14px}
+.tr-pasos{display:flex;gap:8px;flex-wrap:wrap;list-style:none;padding:0;margin:0 0 12px}
+.tr-pasos li{padding:6px 10px;border-radius:999px;border:1px solid var(--linea);font-size:13px;opacity:.55}
+.tr-pasos li.activo{opacity:1;border-color:var(--cian);box-shadow:0 0 0 2px rgba(0,198,235,.15)}
+.tr-pasos li.hecho{opacity:1}
+.tr-pasos li.hecho::before{content:"✓ ";color:var(--cian2)}
+.tr-veredicto{display:inline-block;padding:6px 14px;border-radius:999px;font-weight:800;font-size:15px;margin-bottom:8px}
+.tr-veredicto.va{background:rgba(46,204,113,.16);color:#3ddc97}
+.tr-veredicto.va_con_cambios{background:rgba(255,193,7,.16);color:#ffd166}
+.tr-veredicto.no_va{background:rgba(255,99,99,.16);color:#ff7b7b}
+.tr-cuenta{font-size:13px;opacity:.8;margin:2px 0 10px}
+.tr-fallo h4{margin:12px 0 4px;font-size:14px}
+.tr-fallo ol{margin:0;padding-left:20px}
+.tr-alegatos details{border:1px solid var(--linea);border-radius:12px;padding:8px 12px;margin:8px 0}
+.tr-alegatos summary{cursor:pointer;font-weight:700}
+.tr-jurado{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin-top:10px}
+.tr-voto{border:1px solid var(--linea);border-radius:12px;padding:8px 10px;font-size:13px}
+.tr-voto b{display:block;font-size:12.5px}
+.tr-voto .tr-v{font-weight:800;font-size:12px}
+.tr-voto.va .tr-v{color:#3ddc97}.tr-voto.va_con_cambios .tr-v{color:#ffd166}.tr-voto.no_va .tr-v{color:#ff7b7b}
+.tr-acciones{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.tr-acciones .boton{width:auto;flex:none;margin:0}
