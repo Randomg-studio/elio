@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Elio">
 <link rel="preload" href="fuentes/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=30">
+<link rel="stylesheet" href="app.css?v=31">
 </head>
 <body>
 <!-- Iconos (SVG reutilizables) -->
@@ -467,7 +467,7 @@
     <p class="nota">Elio hace por ti tareas de varios pasos. Antes de empezar te muestra <b>el plan y el máximo de créditos</b> que puede usar, y tú lo apruebas. Nunca cobra más que ese máximo.</p>
     <div class="ag-tareas">
       <button type="button" class="ag-tarea on" data-tarea="presentacion"><b>📊 Crear presentación</b><small>Esquema con notas para exponer y PowerPoint listo para descargar.</small></button>
-      <button type="button" class="ag-tarea" disabled><b>🧹 Revisar datos de un Excel</b><small><em class="pronto-tag">Muy pronto</em></small></button>
+      <button type="button" class="ag-tarea" data-tarea="datos"><b>🧹 Revisar datos de un Excel</b><small>Encuentra repetidos, vacíos y errores, y te dice cómo corregirlos. <em>Ultra</em></small></button>
       <button type="button" class="ag-tarea" disabled><b>🔎 Investigar en la web con fuentes</b><small><em class="pronto-tag">Muy pronto</em></small></button>
     </div>
     <form id="ag-form" class="a-form">
@@ -478,9 +478,14 @@
       <textarea id="ag-base" rows="3" maxlength="12000" placeholder="Opcional: pega tus apuntes o un texto base. Elio usará solo los datos que estén aquí (no inventa cifras)." aria-label="Texto base"></textarea>
       <div class="a-fila fin"><span class="nota" id="ag-cupo"></span><button class="boton principal" type="submit">Ver el plan</button></div>
     </form>
+    <form id="ag-datos-form" class="a-form oculto">
+      <p class="nota">Sube un Excel (.xlsx) o CSV de hasta 5 MB. <b>Se revisa en tu equipo: el archivo no se sube.</b> A Elio solo le llegan los conteos y los nombres de las columnas para escribir el informe.</p>
+      <label class="boton" id="ag-datos-btn"><input type="file" id="ag-datos-archivo" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden>📂 Elegir archivo</label>
+      <div id="ag-datos-conteo"></div>
+    </form>
     <div id="ag-plan" class="ag-plan oculto">
       <h3>Plan de la tarea</h3>
-      <ol><li>Elio arma el esquema: <span id="ag-plan-n"></span> diapositivas con viñetas y notas para exponer.</li><li>Tú lo revisas y corriges lo que quieras.</li><li>El PowerPoint se arma en tu equipo y lo descargas (abre en PowerPoint, Google Slides o Keynote).</li></ol>
+      <ol id="ag-plan-pasos"></ol>
       <p><b>Máximo: <span id="ag-plan-max"></span> créditos.</b> Se cobra lo que de verdad cueste (normalmente menos). Si falla, no se cobra.</p>
       <div class="ag-acciones"><button class="boton principal" type="button" id="ag-aprobar">Aprobar y empezar</button><button class="boton" type="button" id="ag-cambiar">Cambiar</button></div>
     </div>
@@ -488,7 +493,7 @@
       <ol class="tr-pasos"><li data-ag-paso="1">Armando el esquema</li><li data-ag-paso="2">Tu revisión</li><li data-ag-paso="3">PowerPoint</li></ol>
       <div id="ag-esquema"></div>
     </div>
-    <h3>Mis presentaciones</h3>
+    <h3>Mis tareas</h3>
     <div id="ag-lista" class="b-lista"></div>
   </div>
 </div>
@@ -785,6 +790,6 @@
 
 <div id="toast" role="status"></div>
 <script src="config.js?v=1"></script>
-<script type="module" src="app.js?v=49"></script>
+<script type="module" src="app.js?v=50"></script>
 </body>
 </html>

@@ -525,7 +525,13 @@ body.es-invitado .enc-vincular{display:none}
 .desc-opciones .boton{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;width:100%;padding:12px 14px}
 .desc-opciones small{font-weight:400;opacity:.75;font-size:12.5px}
 
-/* Modo agente (SQL 32) */
+/* Modo agente (SQL 32 y 33) */
+.dt-tabla{width:100%;border-collapse:collapse;font-size:12.5px;margin:8px 0}
+.dt-tabla th,.dt-tabla td{border-bottom:1px solid var(--linea);padding:6px 6px;text-align:left}
+.dt-tabla td.mal{color:#ffd166;font-weight:700}
+.dt-envoltura{overflow-x:auto}
+.dt-puntaje{display:inline-block;padding:6px 14px;border-radius:999px;font-weight:800;background:rgba(0,198,235,.14);margin:6px 0}
+#ag-datos-btn{display:inline-flex;width:auto;cursor:pointer}
 .ag-tareas{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin:10px 0}
 .ag-tarea{display:flex;flex-direction:column;gap:4px;text-align:left;background:transparent;border:1px solid var(--linea);border-radius:14px;padding:10px 12px;color:var(--texto);font:inherit;cursor:pointer}
 .ag-tarea.on{border-color:var(--cian);background:rgba(0,198,235,.1)}
