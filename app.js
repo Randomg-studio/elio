@@ -1421,6 +1421,95 @@ const estiloDe = (n) => document.querySelector(`input[name=${n}]:checked`)?.valu
 function previa() { const d = leerForm(); $('#r-previa').innerHTML = d.titulo ? formatoRef($('#r-tipo').value, d, estiloDe('r-estilo')) : 'Completa los datos para ver la referencia.'; }
 ['#r-form', '.r-vista'].forEach((sel) => $(sel).addEventListener('input', previa));
 $('#r-form').addEventListener('change', previa); $$('input[name=r-estilo]').forEach((r) => r.addEventListener('change', previa));
+// ---------- Modo agente (SQL 32): tarea 1, crear presentación. Plan y MÁXIMO de créditos aprobados antes. ----------
+const maxCreditosPres = (n) => 8 + n * 2;   // el mismo cálculo que el servidor
+let agPublico = 'general', agEsquema = null, agEntrada = null;
+$$('[data-ag-publico]').forEach((b) => b.addEventListener('click', () => { agPublico = b.dataset.agPublico; $$('[data-ag-publico]').forEach((x) => x.classList.toggle('on', x === b)); }));
+async function abrirAgente() {
+  if (!E.sesion && !DEMO) return pedirCuenta('Crea tu cuenta para usar el modo agente (parte de Impulso y Ultra).');
+  cerrarLateral(); $('#agente').classList.remove('oculto');
+  if ((E.estado?.plan || 'libre') === 'libre' && !DEMO) $('#ag-cupo').textContent = 'Crear presentaciones es parte de Impulso (3 por semana) y Ultra (10 por semana).';
+  else if (!DEMO) { const { data } = await sb.rpc('elio_mi_cupo_agente', { t: 'presentacion' }); if (data) $('#ag-cupo').textContent = `Te quedan ${Math.max(0, data.tope - data.usados)} de ${data.tope} presentaciones esta semana.`; }
+  else $('#ag-cupo').textContent = 'Te quedan 3 de 3 presentaciones esta semana.';
+  cargarAgente();
+}
+$('#m-agente').addEventListener('click', abrirAgente);
+$('#ag-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const tema = $('#ag-tema').value.trim(); if (tema.length < 4) return toast('Escribe el tema de tu presentación.');
+  if ((E.estado?.plan || 'libre') === 'libre' && !DEMO) { toast('El modo agente es parte de Impulso y Ultra.'); return abrirPlanes(); }
+  const n = Number($('#ag-n').value);
+  agEntrada = { tarea: 'presentacion', tema, publico: agPublico, n, base: $('#ag-base').value.trim(), aprobado_max: maxCreditosPres(n) };
+  $('#ag-plan-n').textContent = n; $('#ag-plan-max').textContent = maxCreditosPres(n);
+  $('#ag-plan').classList.remove('oculto'); $('#ag-plan').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+$('#ag-cambiar').addEventListener('click', () => { $('#ag-plan').classList.add('oculto'); $('#ag-tema').focus(); });
+function pasoAgente(k) { $$('[data-ag-paso]').forEach((li) => { const n = Number(li.dataset.agPaso); li.classList.toggle('hecho', n < k); li.classList.toggle('activo', n === k); }); }
+$('#ag-aprobar').addEventListener('click', async () => {
+  if (!agEntrada) return;
+  const btn = $('#ag-aprobar'); btn.disabled = true;
+  $('#ag-plan').classList.add('oculto'); $('#ag-trabajo').classList.remove('oculto'); pasoAgente(1);
+  $('#ag-esquema').innerHTML = '<p class="nota">Elio está armando el esquema… tarda menos de un minuto.</p>';
+  try {
+    let r;
+    if (DEMO) { await new Promise((ok) => setTimeout(ok, 700)); r = { titulo: agEntrada.tema, subtitulo: 'Presentación de demostración', diapositivas: [{ titulo: 'Introducción', puntos: ['Qué es el tema', 'Por qué importa', 'Qué veremos hoy'], notas: 'Saluda y presenta el tema.' }, { titulo: 'Idea principal', puntos: ['Primer punto clave', 'Segundo punto clave', 'Un ejemplo cercano'], notas: 'Explica con un ejemplo de Tarapoto.' }, { titulo: 'Conclusiones', puntos: ['Lo más importante', 'Una pregunta para el público'], notas: 'Cierra y abre preguntas.' }], creditos: 12 }; }
+    else {
+      const s = (await sb.auth.getSession()).data;
+      const res = await fetch(`${CFG.SUPABASE_URL}/functions/v1/elio-agente`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY, 'x-elio-dispositivo': idDispositivo(), Authorization: `Bearer ${s.session.access_token}` }, body: JSON.stringify(agEntrada) });
+      r = await res.json().catch(() => ({}));
+      if (!res.ok) { $('#ag-trabajo').classList.add('oculto'); toast(r.mensaje || 'No se pudo. Inténtalo de nuevo.'); if (r.mejora) abrirMejora(r.mensaje); if (r.codigo === 'dispositivo') abrirDispositivos(r.mensaje); return; }
+      if (r.estado) { E.cred = r.estado; pintarCreditos(); }
+    }
+    toast(`Esquema listo ✔ Usó ${r.creditos} de ${agEntrada.aprobado_max} créditos como máximo.`);
+    pintarEsquema(r); abrirAgenteCupo(); cargarAgente();
+  } catch { $('#ag-esquema').innerHTML = '<p class="error-msg">Se cortó la conexión. Si no salió el esquema, no se cobró.</p>'; }
+  finally { btn.disabled = false; }
+});
+async function abrirAgenteCupo() { if (DEMO) return; const { data } = await sb.rpc('elio_mi_cupo_agente', { t: 'presentacion' }); if (data) $('#ag-cupo').textContent = `Te quedan ${Math.max(0, data.tope - data.usados)} de ${data.tope} presentaciones esta semana.`; }
+function pintarEsquema(r) {
+  agEsquema = { titulo: r.titulo, subtitulo: r.subtitulo || '', diapositivas: (r.diapositivas || []).map((d) => ({ titulo: d.titulo, puntos: d.puntos || [], notas: d.notas || '' })) };
+  pasoAgente(2); $('#ag-trabajo').classList.remove('oculto');
+  $('#ag-esquema').innerHTML = `<div class="ag-diapo"><div class="ag-num"><b>Portada</b></div><input data-ag="titulo" value="${esc(agEsquema.titulo)}" maxlength="140" aria-label="Título"><input data-ag="subtitulo" value="${esc(agEsquema.subtitulo)}" maxlength="200" placeholder="Subtítulo (opcional)" aria-label="Subtítulo"></div>`
+    + agEsquema.diapositivas.map((d, i) => `<div class="ag-diapo" data-ag-i="${i}"><div class="ag-num"><b>Diapositiva ${i + 2}</b><button type="button" class="icono" data-ag-quitar="${i}" title="Quitar diapositiva" aria-label="Quitar diapositiva">🗑</button></div>
+      <input data-ag-campo="titulo" value="${esc(d.titulo)}" maxlength="120" aria-label="Título de la diapositiva">
+      <label>Viñetas (una por línea)</label><textarea data-ag-campo="puntos" rows="${Math.max(3, d.puntos.length)}">${esc(d.puntos.join('\n'))}</textarea>
+      <label>Notas para exponer</label><textarea data-ag-campo="notas" rows="2">${esc(d.notas)}</textarea></div>`).join('')
+    + `<div class="ag-acciones"><button class="boton principal" type="button" id="ag-pptx">📥 Descargar PowerPoint</button><button class="boton" type="button" id="ag-texto">⬇️ Descargar como PDF o Word</button></div>
+    <p class="nota aviso-etico">Revisa el contenido antes de exponer: Elio no inventa cifras, y donde falte un dato verás «[completar con un dato de fuente confiable]».</p>`;
+}
+function leerEsquema() {
+  const e = { titulo: $('#ag-esquema [data-ag=titulo]')?.value.trim() || 'Presentación', subtitulo: $('#ag-esquema [data-ag=subtitulo]')?.value.trim() || '', diapositivas: [] };
+  $$('#ag-esquema [data-ag-i]').forEach((d) => e.diapositivas.push({ titulo: d.querySelector('[data-ag-campo=titulo]').value.trim(), puntos: d.querySelector('[data-ag-campo=puntos]').value.split('\n').map((x) => x.trim()).filter(Boolean), notas: d.querySelector('[data-ag-campo=notas]').value.trim() }));
+  return e;
+}
+$('#ag-esquema').addEventListener('click', async (e) => {
+  const q = e.target.dataset.agQuitar;
+  if (q !== undefined) { const x = leerEsquema(); x.diapositivas.splice(Number(q), 1); return pintarEsquema(x); }
+  if (e.target.id === 'ag-pptx') {
+    const b = e.target; b.disabled = true; const t = b.textContent; b.textContent = 'Armando el PowerPoint…';
+    try { const { crearPptx } = await import('./presentacion.js?v=1'); pasoAgente(3); await crearPptx(leerEsquema(), $('#ag-estilo').value); toast('Listo ✔ Revisa tus descargas.'); }
+    catch { toast('No se pudo armar el PowerPoint. Revisa tu conexión e inténtalo de nuevo.'); }
+    finally { b.disabled = false; b.textContent = t; }
+  }
+  if (e.target.id === 'ag-texto') {
+    const x = leerEsquema();
+    abrirDescargar({ titulo: x.titulo, que: 'el esquema de la presentación', mensajes: [{ rol: 'assistant', texto: (x.subtitulo ? `_${x.subtitulo}_\n\n` : '') + x.diapositivas.map((d, i) => `## ${i + 2}. ${d.titulo}\n\n${d.puntos.map((p) => `- ${p}`).join('\n')}\n\n**Notas para exponer:** ${d.notas}`).join('\n\n') }] });
+  }
+});
+async function cargarAgente() {
+  if (DEMO) { $('#ag-lista').innerHTML = '<p class="nota">Aquí verás tus presentaciones anteriores.</p>'; return; }
+  const { data } = await sb.from('tareas_agente').select('id,titulo,resultado,creado').eq('tipo', 'presentacion').eq('estado', 'listo').order('creado', { ascending: false }).limit(20);
+  const l = data || [];
+  $('#ag-lista').innerHTML = l.length ? l.map((t) => `<div class="b-doc"><div class="b-doc-cab"><b>📊 ${esc(t.titulo)}</b><small>${new Date(t.creado).toLocaleDateString('es-PE', { day: 'numeric', month: 'short' })}</small><button class="boton" type="button" data-ag-ver="${t.id}">Abrir</button><button class="icono b-borrar" data-ag-borrar="${t.id}" title="Borrar" aria-label="Borrar presentación">🗑</button></div></div>`).join('')
+    : '<p class="nota">Todavía no creas presentaciones.</p>';
+  $('#ag-lista').onclick = async (e) => {
+    const ver = e.target.dataset.agVer, borrar = e.target.dataset.agBorrar;
+    if (borrar) { if (!confirm('¿Borrar esta presentación?')) return; const { error } = await sb.from('tareas_agente').delete().eq('id', Number(borrar)); if (error) return toast('No se pudo borrar.'); return cargarAgente(); }
+    const t = l.find((x) => String(x.id) === ver); if (!t?.resultado) return;
+    pintarEsquema(t.resultado); $('#ag-trabajo').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+}
+
 // ---------- Elegir tema de tesis (SQL 31): Elio propone 3 temas acotados y dice DÓNDE buscar (nunca inventa fuentes) ----------
 const FUENTE_TESIS = {
   alicia: ['ALICIA (Concytec)', 'https://alicia.concytec.gob.pe/'], renati: ['RENATI (Sunedu)', 'https://renati.sunedu.gob.pe/'],
