@@ -17,11 +17,11 @@ alter table public.alertas_enviadas enable row level security;   -- sin polític
 
 create or replace function public.elio_alertas_revisar(tope_total numeric default 15, tope_libre numeric default 1) returns int
 language plpgsql security definer set search_path = public as $$
-declare d date := (now() at time zone 'America/Lima')::date; g record; errores int; canario int; n int := 0;
+declare d date := (now() at time zone 'America/Lima')::date; g record; errores int; canario int; enviados int := 0;
   procedure_alerta text; asunto text; cuerpo text;
 begin
   select coalesce(total_usd, 0) as total, coalesce(libre_usd, 0) as libre into g from public.gasto_dia where dia = d;
-  select coalesce(sum(n), 0) into errores from public.metricas_uso where dia = d and tipo = 'error';
+  select coalesce(sum(m0.n), 0) into errores from public.metricas_uso m0 where m0.dia = d and m0.tipo = 'error';
   select count(*) into canario from public.eventos_seguridad where codigo = 'CANARY_LEAK' and creado > now() - interval '1 day';
   for procedure_alerta, asunto, cuerpo in
     select * from (values
@@ -40,9 +40,9 @@ begin
     if exists (select 1 from public.alertas_enviadas where dia = d and tipo = procedure_alerta) then continue; end if;
     perform public.elio_correo('pagos@flexgogroup.com', asunto, '<p>' || public.elio_html(cuerpo) || '</p><p style="color:#888">Vigilante de Elio · ' || to_char(now() at time zone 'America/Lima', 'DD/MM HH24:MI') || '</p>', cuerpo, 'elio-alerta');
     insert into public.alertas_enviadas (dia, tipo) values (d, procedure_alerta) on conflict do nothing;
-    n := n + 1;
+    enviados := enviados + 1;
   end loop;
-  return n;
+  return enviados;
 end $$;
 revoke all on function public.elio_alertas_revisar(numeric, numeric) from public, anon, authenticated;
 
