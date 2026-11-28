@@ -1,4 +1,4 @@
--- ELIO · Versión 31 (29-nov-2026): «Elegir tema de tesis» (dentro de Trabajos académicos).
+-- ELIO · Versión 31 (28-nov-2026): «Elegir tema de tesis» (dentro de Trabajos académicos).
 --  - La persona cuenta su carrera y 2 o 3 temas que le gustan; cada tema pasa por 3 filtros (interés, conocimiento,
 --    acceso a datos) y Elio propone 3 temas acotados con pregunta, objetivos, tipo de estudio y DÓNDE buscar
 --    (nunca inventa autores, DOI ni enlaces).
