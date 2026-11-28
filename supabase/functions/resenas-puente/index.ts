@@ -6,6 +6,15 @@
 //       → { ok, resenas: [{ id, estrellas, texto, nombre, plan, estado, publicar, fecha, correo_vista }] } (máx. 100, más recientes primero)
 //   { accion: "moderar", id, estado: "aprobada"|"rechazada", motivo? } → { ok }
 //   { accion: "por_cobrar" } → formato común R-190 { ok, producto: "elio", generado, items: [...] }
+//   Administrar Elio (R-201, SQL 34). Las acciones que cambian algo exigen id_peticion único (8-70 de [A-Za-z0-9_-]) y aceptan quien.
+//   { accion: "usuarios", q?, pagina? } → { ok, total, pagina, usuarios: [{ id, nombre, correo_vista, plan, plan_propio, vence, estado, creditos_semana, creditos_usados, creado }] } (50 por página)
+//   { accion: "usuario", id } → { ok, id, nombre, correo, plan, plan_propio, vence, estado, pausado_motivo, creado, creditos, pagos[10], uso_30_dias, registro[20] }
+//   { accion: "activar_plan", id, plan: impulso|ultra, meses 1-12, pago: { monto, medio: yape|plin|efectivo|otro, operacion }, id_peticion, quien? } → { ok, plan, vence }
+//   { accion: "extender", id, dias 1-90, motivo, id_peticion, quien? } → { ok, vence }
+//   { accion: "creditos", id, cantidad 1-5000, motivo, id_peticion, quien? } → { ok, cantidad, validos_hasta }
+//   { accion: "pausar" | "reactivar", id, motivo, id_peticion, quien? } → { ok, estado }
+//   { accion: "invitar", correo, plan: libre|impulso|ultra, meses?, id_peticion, quien? } → { ok, id, cuenta_nueva, correo_enviado, plan, vence }
+//   Errores: { ok: false, motivo: plan|meses|medio|monto|operacion|operacion_repetida|usuario|dias|motivo|sin_plan|cantidad|correo|invitacion|id_peticion|invalido|error }
 // Secreto (lo pone el usuario en Edge Functions › Secrets): RESENAS_PUENTE_SECRETO. Nunca en el código.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -75,6 +84,73 @@ Deno.serve(async (req) => {
     const { data, error } = await admin.rpc("elio_puente_por_cobrar");
     if (error) return r(500, { ok: false, motivo: "error" });
     return r(200, data);
+  }
+
+  // ---------- Administrar Elio desde la consola (R-201, SQL 34). Nunca se exponen conversaciones. ----------
+  const quien = String(b.quien ?? "Dueño").replace(/[<>]/g, "").slice(0, 80);
+  const idPet = String(b.id_peticion ?? "");
+  const escribe = ["activar_plan", "extender", "creditos", "pausar", "reactivar", "invitar"].includes(String(b.accion));
+  if (escribe && !/^[A-Za-z0-9_-]{8,70}$/.test(idPet)) return r(400, { ok: false, motivo: "id_peticion" });
+  const errorDe = (e: { message?: string } | null) => {
+    const m = String(e?.message ?? "");
+    const c = ["PLAN", "MESES", "MEDIO", "MONTO", "OPERACION_REPETIDA", "OPERACION", "USUARIO", "DIAS", "MOTIVO", "SIN_PLAN", "CANTIDAD"].find((k) => m.includes(k));
+    return r(c === "USUARIO" ? 404 : c ? 400 : 500, { ok: false, motivo: c ? c.toLowerCase() : "error" });
+  };
+
+  if (b.accion === "usuarios") {
+    const pagina = Math.min(1000, Math.max(1, Math.round(Number(b.pagina) || 1)));
+    const { data, error } = await admin.rpc("elio_puente_usuarios", { q: String(b.q ?? "").slice(0, 80), pagina });
+    return error ? errorDe(error) : r(200, data);
+  }
+  if (b.accion === "usuario") {
+    const id = String(b.id ?? ""); if (!UUID.test(id)) return r(400, { ok: false, motivo: "invalido" });
+    const { data, error } = await admin.rpc("elio_puente_usuario", { u: id });
+    if (error) return errorDe(error);
+    return data ? r(200, data) : r(404, { ok: false, motivo: "usuario" });
+  }
+  if (b.accion === "activar_plan") {
+    const id = String(b.id ?? ""), pago = (b.pago ?? {}) as Record<string, unknown>;
+    if (!UUID.test(id)) return r(400, { ok: false, motivo: "invalido" });
+    const { data, error } = await admin.rpc("elio_puente_activar", { u: id, plan_n: String(b.plan ?? ""), meses: Math.round(Number(b.meses) || 0), monto: Number(pago.monto), medio: String(pago.medio ?? ""), operacion: String(pago.operacion ?? "").slice(0, 30), quien, id_peticion: idPet });
+    return error ? errorDe(error) : r(200, data);
+  }
+  if (b.accion === "extender") {
+    const id = String(b.id ?? ""); if (!UUID.test(id)) return r(400, { ok: false, motivo: "invalido" });
+    const { data, error } = await admin.rpc("elio_puente_extender", { u: id, dias: Math.round(Number(b.dias) || 0), motivo: String(b.motivo ?? "").slice(0, 200), quien, id_peticion: idPet });
+    return error ? errorDe(error) : r(200, data);
+  }
+  if (b.accion === "creditos") {
+    const id = String(b.id ?? ""); if (!UUID.test(id)) return r(400, { ok: false, motivo: "invalido" });
+    const { data, error } = await admin.rpc("elio_puente_creditos", { u: id, cantidad: Math.round(Number(b.cantidad) || 0), motivo: String(b.motivo ?? "").slice(0, 200), quien, id_peticion: idPet });
+    return error ? errorDe(error) : r(200, data);
+  }
+  if (b.accion === "pausar" || b.accion === "reactivar") {
+    const id = String(b.id ?? ""); if (!UUID.test(id)) return r(400, { ok: false, motivo: "invalido" });
+    const { data, error } = await admin.rpc("elio_puente_pausar", { u: id, pausar: b.accion === "pausar", motivo: String(b.motivo ?? "").slice(0, 200), quien, id_peticion: idPet });
+    return error ? errorDe(error) : r(200, data);
+  }
+  // Invitar: la cuenta se crea con una invitación por correo (la persona pone su propia contraseña). Nunca se crea ni se envía una contraseña.
+  if (b.accion === "invitar") {
+    const correo = String(b.correo ?? "").trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo) || correo.length > 120) return r(400, { ok: false, motivo: "correo" });
+    const plan = String(b.plan ?? "libre"), meses = Math.round(Number(b.meses) || 0);
+    if (!["libre", "impulso", "ultra"].includes(plan) || (plan !== "libre" && (meses < 1 || meses > 12))) return r(400, { ok: false, motivo: "plan" });
+    let uid: string | null = null, nueva = false;
+    const { data: ya } = await admin.rpc("elio_id_por_correo", { correo });
+    if (ya) uid = String(ya);
+    else {
+      const { data: inv, error: eInv } = await admin.auth.admin.inviteUserByEmail(correo, { redirectTo: "https://elio.flexgogroup.com/" });
+      if (eInv || !inv?.user?.id) { console.error("invitar", eInv?.message); return r(502, { ok: false, motivo: "invitacion" }); }
+      uid = inv.user.id; nueva = true;
+    }
+    await admin.rpc("elio_puente_registrar_invitacion", { u: uid, correo, quien, id_peticion: idPet });
+    let vence: string | null = null;
+    if (plan !== "libre") {
+      const { data, error } = await admin.rpc("elio_puente_activar", { u: uid, plan_n: plan, meses, monto: 0, medio: "cortesia", operacion: "", quien, id_peticion: idPet + "-plan" });
+      if (error) return errorDe(error);
+      vence = (data as { vence?: string })?.vence ?? null;
+    }
+    return r(200, { ok: true, id: uid, cuenta_nueva: nueva, correo_enviado: nueva, plan, vence });
   }
 
   return r(400, { ok: false, motivo: "invalido" });
