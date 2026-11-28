@@ -368,6 +368,21 @@ function burbujaElio() {
         cuerpo.append(acc);
       }
     },
+    // Memoria automática: aviso visible de lo que Elio recordó, con «Olvidar» (SQL 29)
+    recuerdo(nuevos, olvidados) {
+      const n = document.createElement('div'); n.className = 'recuerdo-nota'; n.setAttribute('role', 'status');
+      n.innerHTML = (nuevos || []).map((r) => `<span data-rec="${Number(r.id)}">📌 Recordé: «${esc(r.texto)}» <button type="button" class="enlace" data-olvidar="${Number(r.id)}">Olvidar</button></span>`).join('')
+        + (olvidados ? `<span>🧹 Olvidé ${olvidados === 1 ? '1 dato' : olvidados + ' datos'} de tu memoria.</span>` : '')
+        + ' <button type="button" class="enlace" data-ver-memoria>Ver mi memoria</button>';
+      n.addEventListener('click', async (e) => {
+        if (e.target.dataset.verMemoria !== undefined) return abrirPrivacidad();
+        const id = Number(e.target.dataset.olvidar); if (!id) return;
+        const { error } = await sb.from('recuerdos').delete().eq('id', id);
+        if (error) return toast('No se pudo olvidar. Inténtalo de nuevo.');
+        e.target.closest('[data-rec]').innerHTML = '🧹 Listo, lo olvidé.';
+      });
+      cuerpo.append(n);
+    },
     error(msg, reintentar, cupo) {
       cuerpo.innerHTML = `<div class="error-msg">${esc(msg)}</div>`;
       if (cupo) { const b = document.createElement('button'); b.className = 'boton principal'; b.textContent = 'Ver planes'; b.onclick = abrirPlanes; cuerpo.querySelector('.error-msg').append(document.createElement('br'), b); }
@@ -532,6 +547,7 @@ async function enviar(texto, adjunto) {
       const resp = `¡Hola! Esto es una **demostración** de Elio.\n\n- Motor: **${E.motor}**\n- Tu mensaje: _${texto.slice(0, 80)}_\n\n| Plan | Precio |\n|---|---|\n| Impulso | S/ 56.99 |\n| Ultra | S/ 159.99 |\n\n\`\`\`js\nconsole.log("Elio by FlexGo");\n\`\`\``;
       for (const w of resp.split(/(\s+)/)) { acumulado += w; b.pintar(acumulado); abajo(); await new Promise((r) => setTimeout(r, 18)); }
       b.pintar(acumulado, true);
+      if (/bodega|recuerda/i.test(texto)) b.recuerdo([{ id: 99, texto: 'Tiene una bodega en Tarapoto' }], 0);   // vista de la memoria en la demo
       if (!E.conv) { E.conv = 'demo-' + Date.now(); E.chats.unshift({ id: E.conv, titulo: texto.slice(0, 60) }); pintarChats(); $('#titulo-chat').textContent = texto.slice(0, 60); }
       return;
     }
@@ -551,7 +567,7 @@ async function enviar(texto, adjunto) {
       if (j.codigo === 'mejora') $('#aviso-mejora').classList.remove('oculto');
       return;
     }
-    const lector = r.body.getReader(), dec = new TextDecoder(); let buf = '', fallo = null, midNuevo = null;
+    const lector = r.body.getReader(), dec = new TextDecoder(); let buf = '', fallo = null, midNuevo = null, recuerdo = null;
     while (true) {
       const { value, done } = await lector.read(); if (done) break;
       buf += dec.decode(value, { stream: true });
@@ -571,10 +587,12 @@ async function enviar(texto, adjunto) {
         if (ev.tipo === 'creditos' && ev.estado) { E.cred = ev.estado; pintarCreditos(); if (ev.usados > ev.minimo) toast(`Este mensaje usó ${ev.usados} créditos porque la conversación o el documento son largos. Un chat nuevo gasta menos.`); }
         if (ev.tipo === 'error') fallo = ev.mensaje;
         if (ev.tipo === 'mid') midNuevo = ev.id;
+        if (ev.tipo === 'recuerdo') recuerdo = ev;
         if (ev.tipo === 'saneado' && typeof ev.t === 'string') { acumulado = ev.t; b.pintar(acumulado); }
       }
     }
     if (fallo && !acumulado) b.error(fallo, () => enviar(texto, adjunto)); else b.pintar(acumulado || '…', true, midNuevo);
+    if (recuerdo && acumulado) { b.recuerdo(recuerdo.nuevos, recuerdo.olvidados); abajo(); }
     if (E.invitado) {
       if (acumulado) E.historialInv.push({ rol: 'user', contenido: texto }, { rol: 'assistant', contenido: acumulado });
       if (E.restantes <= 0) setTimeout(() => pedirCuenta('¿Te gustó? Crea tu cuenta gratis para seguir conversando con Elio: 10 créditos cada 5 horas, 3 mensajes con Órbita a la semana y tu historial guardado.'), 1800);
@@ -1625,6 +1643,7 @@ async function abrirPrivacidad() {
   $('#p-lista').innerHTML = '<p class="nota">Cargando…</p>';
   if (DEMO) misDatos = { aprende: true, acepta_ofertas: false, intereses: [{ fecha: new Date().toISOString(), rubro: 'bodega', tema: 'ventas', necesidad: 'vender más por whatsapp', servicio: 'kivo' }], recomendaciones: [] };
   else { const r = await sb.rpc('elio_mi_privacidad'); if (r.error) { $('#p-lista').innerHTML = '<p class="nota">No se pudo cargar. Inténtalo de nuevo.</p>'; return; } misDatos = r.data; }
+  cargarRecuerdos();
   $('#p-aprende').checked = !!misDatos.aprende; $('#p-ofertas').checked = !!misDatos.acepta_ofertas;
   const l = misDatos.intereses || [];
   $('#p-lista').innerHTML = l.length ? l.map((i) => `<div class="p-item"><b>${esc([i.rubro, i.tema].filter(Boolean).join(' · ') || 'Interés')}</b>${i.necesidad ? ` — ${esc(i.necesidad)}` : ''}${i.servicio ? ` <span class="p-serv">${NOMBRE_SERVICIO[i.servicio] || ''}</span>` : ''}<small>${new Date(i.fecha).toLocaleDateString('es-PE', { day: 'numeric', month: 'short', year: 'numeric' })}</small></div>`).join('')
@@ -1637,6 +1656,45 @@ async function guardarPermisos() {
   toast('Preferencias guardadas ✔'); abrirPrivacidad();
 }
 $('#p-aprende').addEventListener('change', guardarPermisos);
+// Memoria automática (SQL 29): ver, corregir, borrar, agregar y prender/apagar
+let misRecuerdos = null;
+async function cargarRecuerdos() {
+  $('#p-recuerdos').innerHTML = '<p class="nota">Cargando…</p>';
+  if (DEMO) misRecuerdos = { activa: true, tope: 15, lista: [{ id: 1, texto: 'Tiene una bodega en Tarapoto', origen: 'auto', fecha: new Date().toISOString() }, { id: 2, texto: 'Prefiere respuestas cortas', origen: 'pedido', fecha: new Date().toISOString() }] };
+  else { const r = await sb.rpc('elio_mis_recuerdos'); if (r.error) { $('#p-recuerdos').innerHTML = '<p class="nota">No se pudo cargar. Inténtalo de nuevo.</p>'; return; } misRecuerdos = r.data; }
+  const m = misRecuerdos, l = m.lista || [];
+  $('#p-memoria').checked = !!m.activa;
+  $('#p-rec-form').hidden = !m.activa || l.length >= m.tope;
+  $('#p-rec-cupo').textContent = m.activa ? `${l.length} de ${m.tope} recuerdos de tu plan.${l.length >= m.tope ? ' Llegaste al máximo: borra alguno para que Elio recuerde cosas nuevas.' : ''}` : '';
+  const DE = { auto: 'Elio lo notó', pedido: 'Lo pediste', tu: 'Lo escribiste tú' };
+  $('#p-recuerdos').innerHTML = !m.activa ? '<p class="nota">La memoria está apagada: Elio no recuerda nada entre chats.</p>'
+    : l.length ? l.map((r) => `<div class="p-item p-rec" data-rec="${Number(r.id)}"><input value="${esc(r.texto)}" maxlength="200" aria-label="Recuerdo"><small>${DE[r.origen] || ''}</small><button type="button" class="icono" data-rec-guardar title="Guardar cambio" aria-label="Guardar cambio">💾</button><button type="button" class="icono" data-rec-borrar title="Olvidar" aria-label="Olvidar este recuerdo">🗑</button></div>`).join('')
+    : '<p class="nota">Elio todavía no recuerda nada de ti. Cuéntale a qué te dedicas o dile «recuerda que…».</p>';
+}
+$('#p-recuerdos').addEventListener('click', async (e) => {
+  const fila = e.target.closest('[data-rec]'); if (!fila) return;
+  const id = Number(fila.dataset.rec);
+  if (e.target.dataset.recBorrar !== undefined) {
+    if (!DEMO) { const { error } = await sb.from('recuerdos').delete().eq('id', id); if (error) return toast('No se pudo borrar.'); }
+    toast('Listo, Elio lo olvidó ✔'); return cargarRecuerdos();
+  }
+  if (e.target.dataset.recGuardar !== undefined) {
+    if (!DEMO) { const { error } = await sb.rpc('elio_recuerdo_editar', { r: id, texto: fila.querySelector('input').value }); if (error) return toast(error.message); }
+    toast('Recuerdo corregido ✔'); cargarRecuerdos();
+  }
+});
+$('#p-rec-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const texto = $('#p-rec-texto').value.trim(); if (texto.length < 3) return toast('Escribe lo que Elio debe recordar.');
+  if (!DEMO) { const { error } = await sb.rpc('elio_recuerdo_agregar', { texto }); if (error) return toast(error.message); }
+  $('#p-rec-texto').value = ''; toast('Elio lo recordará ✔'); cargarRecuerdos();
+});
+$('#p-memoria').addEventListener('change', async () => {
+  const activar = $('#p-memoria').checked;
+  if (!activar && (misRecuerdos?.lista || []).length && !confirm('Al apagar la memoria, Elio olvida todo lo que recuerda de ti. ¿Continuar?')) { $('#p-memoria').checked = true; return; }
+  if (!DEMO) { const { error } = await sb.rpc('elio_memoria_ajustar', { activar }); if (error) { $('#p-memoria').checked = !activar; return toast('No se pudo guardar. Inténtalo de nuevo.'); } }
+  toast(activar ? 'Memoria prendida ✔ Elio recordará lo útil y te avisará.' : 'Memoria apagada ✔ Se borró todo lo recordado.'); cargarRecuerdos();
+});
 $('#p-mejora').addEventListener('change', async () => {
   const activar = $('#p-mejora').checked;
   if (!activar && !confirm('Al apagarlo se borran las conversaciones que compartiste para mejorar Elio. ¿Continuar?')) { $('#p-mejora').checked = true; return; }
@@ -1652,7 +1710,7 @@ $('#p-borrar').addEventListener('click', async () => {
 });
 $('#p-descargar').addEventListener('click', () => {
   if (!misDatos) return;
-  const datos = { exportado: new Date().toISOString(), cuenta: { nombre: E.estado?.nombre || '', correo: E.sesion?.user?.email || '' }, ...misDatos };
+  const datos = { exportado: new Date().toISOString(), cuenta: { nombre: E.estado?.nombre || '', correo: E.sesion?.user?.email || '' }, ...misDatos, memoria: misRecuerdos?.lista || [] };
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(datos, null, 2)], { type: 'application/json' }));
   a.download = 'mis-datos-elio.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
