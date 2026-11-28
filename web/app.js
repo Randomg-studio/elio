@@ -861,6 +861,11 @@ function abrirMenuChat(id, boton, proyecto) {
   m.querySelector('[data-op=fijar]').hidden = !!proyecto;
   m.querySelector('[data-op=mover]').hidden = E.cred?.plan !== 'ultra' || !!proyecto;
   m.querySelector('[data-op=sacar]').hidden = !proyecto;
+  m.querySelector('[data-op=nocompartir]').hidden = true; m.querySelector('[data-op=compartir]').textContent = '🔗 Compartir enlace';
+  if (sb && !DEMO) sb.from('chats_compartidos').select('id').eq('conversacion', id).maybeSingle().then(({ data }) => {
+    m.querySelector('[data-op=nocompartir]').hidden = !data;
+    if (data) m.querySelector('[data-op=compartir]').textContent = '🔗 Copiar enlace (actualizado)';
+  });
   const r = boton.getBoundingClientRect();
   m.style.top = Math.min(r.bottom + 4, innerHeight - 220) + 'px'; m.style.left = Math.max(8, Math.min(r.left - 160, innerWidth - 220)) + 'px';
   m.classList.remove('oculto');
@@ -874,6 +879,21 @@ $('#menu-chat').addEventListener('click', async (e) => {
     const { error } = await sb.rpc('elio_fijar_chat', { c: id, fijar: !c?.fijado });
     if (error) return toast(error.message);
     return cargarChats();
+  }
+  if (op === 'compartir') {
+    if (!confirm('Se creará un enlace de solo lectura con una copia de este chat tal como está ahora. Cualquiera que tenga el enlace podrá verlo. Revisa que no tenga datos privados. ¿Continuar?')) return;
+    const { data: enlace, error } = await sb.rpc('elio_compartir_chat', { c: id });
+    if (error) return toast(error.message);
+    const url = new URL('c.html?id=' + enlace, location.href).href;
+    try {
+      if (navigator.share && esTactil()) await navigator.share({ title: c?.titulo || 'Chat de Elio', url });
+      else { await navigator.clipboard.writeText(url); toast('Enlace copiado ✔ Pégalo donde quieras compartirlo.'); }
+    } catch { prompt('Copia este enlace:', url); }
+    return;
+  }
+  if (op === 'nocompartir') {
+    const { error } = await sb.rpc('elio_dejar_de_compartir', { c: id });
+    return toast(error ? 'No se pudo quitar el enlace.' : 'Listo ✔ El enlace ya no funciona.');
   }
   if (op === 'mover') {
     const lista = (await cargarProyectos()).filter((p) => p.abierto);
