@@ -506,3 +506,5 @@ body.es-invitado .enc-vincular{display:none}
 #b-voz.grabando{outline:2px solid #ff5a5a;animation:latido 1s infinite}
 @keyframes latido{50%{opacity:.6}}
 #ver-instalar[hidden]{display:none}
+
+#b-web.activo{background:rgba(0,198,235,.18);outline:1px solid #00C6EB}

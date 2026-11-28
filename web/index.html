@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Elio">
 <link rel="preload" href="fuentes/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=23">
+<link rel="stylesheet" href="app.css?v=24">
 </head>
 <body>
 <!-- Iconos (SVG reutilizables) -->
@@ -204,7 +204,7 @@
         <label class="icono cuadro adjuntar" title="Subir foto o PDF (en Libre: 3 fotos por semana)" aria-label="Subir archivo"><svg><use href="#i-clip"/></svg><input type="file" id="archivo" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf" hidden></label>
         <button type="button" class="icono cuadro" id="b-camara" title="Tomar una foto" aria-label="Tomar una foto"><svg><use href="#i-camara"/></svg></button>
         <span class="chip" id="chip-modo"><svg><use href="#i-rayo"/></svg><span id="modo-txt">Chispa</span></span>
-        <button type="button" class="chip pronto" data-pronto="Buscar en la web"><svg><use href="#i-mundo"/></svg>Buscar en la web<em>Pronto</em></button>
+        <button type="button" class="chip" id="b-web" aria-pressed="false" title="Elio busca en internet y te muestra las fuentes (gasta créditos por búsqueda)"><svg><use href="#i-mundo"/></svg>Buscar en la web</button>
         <span class="espacio"></span>
         <button type="button" class="icono cuadro" id="b-voz" title="Dictar por voz" aria-label="Dictar por voz"><svg><use href="#i-micro"/></svg></button>
         <button class="enviar" id="enviar" type="submit" aria-label="Enviar"><svg><use href="#i-enviar"/></svg></button>
@@ -682,6 +682,6 @@
 
 <div id="toast" role="status"></div>
 <script src="config.js?v=1"></script>
-<script type="module" src="app.js?v=38"></script>
+<script type="module" src="app.js?v=39"></script>
 </body>
 </html>

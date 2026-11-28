@@ -489,6 +489,14 @@ $('#ver-instalar').addEventListener('click', async () => {
 });
 addEventListener('appinstalled', () => { $('#ver-instalar').hidden = true; });
 
+// «Buscar en la web»: interruptor; el servidor busca con fuentes reales y cobra cada búsqueda en créditos
+$('#b-web').addEventListener('click', () => {
+  if (E.invitado) return pedirCuenta('Crea tu cuenta gratis para que Elio busque en internet por ti.');
+  E.buscar = !E.buscar;
+  $('#b-web').classList.toggle('activo', E.buscar); $('#b-web').setAttribute('aria-pressed', String(E.buscar));
+  toast(E.buscar ? 'Búsqueda web activada: Elio buscará en internet y te mostrará las fuentes. Cada búsqueda gasta unos 4 créditos.' : 'Búsqueda web desactivada.');
+});
+
 const ES_RECORDATORIO = /^\s*(recu[eé]rdame|recordarme|recu[eé]rdales?|an[oó]tame|anota en mi d[ií]a|agrega a mi d[ií]a)\b/i;
 async function enviar(texto, adjunto) {
   if (texto) {
@@ -531,7 +539,7 @@ async function enviar(texto, adjunto) {
     const r = await fetch(`${CFG.SUPABASE_URL}/functions/v1/elio-chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY, 'x-elio-dispositivo': idDispositivo(), ...(s?.session ? { Authorization: `Bearer ${s.session.access_token}` } : {}) },
-      body: JSON.stringify(E.invitado ? { texto, invitado: true, historial: E.historialInv } : { conversacion: E.conv, texto, motor: E.motor, ...(!E.conv && E.proyecto ? { proyecto: E.proyecto } : {}), ...(adjunto?.documento ? { documento: adjunto.documento } : adjunto ? { adjunto } : {}) }),
+      body: JSON.stringify(E.invitado ? { texto, invitado: true, historial: E.historialInv } : { conversacion: E.conv, texto, motor: E.motor, ...(E.buscar ? { buscar: true } : {}), ...(!E.conv && E.proyecto ? { proyecto: E.proyecto } : {}), ...(adjunto?.documento ? { documento: adjunto.documento } : adjunto ? { adjunto } : {}) }),
     });
     if (!r.ok || !r.body) {
       const j = await r.json().catch(() => ({}));
