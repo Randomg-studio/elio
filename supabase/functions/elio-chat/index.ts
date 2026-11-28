@@ -370,7 +370,8 @@ const BUSQUEDAS_MAX: Record<Plan, number> = { libre: 2, impulso: 4, ultra: 6 };
 function herramientaWeb(motor: Motor, max: number) {
   // Haiku usa la versión básica; Sonnet y Opus, la que filtra resultados
   const tipo = motor === "orbita" || motor === "cumbre" ? "web_search_20260209" : "web_search_20250305";
-  return { type: tipo, name: "web_search", max_uses: max, user_location: { type: "approximate", country: "PE", timezone: "America/Lima" } } as unknown as Anthropic.Tool;
+  // Sin user_location: el buscador no acepta el código de país PE (error 400). El enfoque en el Perú va en las instrucciones.
+  return { type: tipo, name: "web_search", max_uses: max } as unknown as Anthropic.Tool;
 }
 async function conClaude(motor: Motor, mensajes: Msg[], extra: string, alTexto: (t: string) => void, herramientas?: Herramientas, web?: { max: number; fuentes: { url: string; titulo: string }[] }) {
   const M = MODELOS[motor];
