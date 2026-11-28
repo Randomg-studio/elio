@@ -14,7 +14,9 @@
 //   { accion: "creditos", id, cantidad 1-5000, motivo, id_peticion, quien? } → { ok, cantidad, validos_hasta }
 //   { accion: "pausar" | "reactivar", id, motivo, id_peticion, quien? } → { ok, estado }
 //   { accion: "invitar", correo, plan: libre|impulso|ultra, meses?, id_peticion, quien? } → { ok, id, cuenta_nueva, correo_enviado, plan, vence }
-//   Errores: { ok: false, motivo: plan|meses|medio|monto|operacion|operacion_repetida|usuario|dias|motivo|sin_plan|cantidad|correo|invitacion|id_peticion|invalido|error }
+//   { accion: "eliminar_pedir", id, id_peticion, quien? } → { ok, enviado_a: "rr***@flexgogroup.com", vence }  (código de 6 dígitos al correo del dueño, 10 min)
+//   { accion: "eliminar_confirmar", id, codigo, id_peticion, quien? } → { ok, eliminado: true, correo }  (borra archivos y cuenta; no se puede deshacer)
+//   Errores: { ok: false, motivo: plan|meses|medio|monto|operacion|operacion_repetida|usuario|dias|motivo|sin_plan|cantidad|correo|invitacion|admin|espera|sin_codigo|codigo_vencido|intentos|codigo|id_peticion|invalido|error }
 // Secreto (lo pone el usuario en Edge Functions › Secrets): RESENAS_PUENTE_SECRETO. Nunca en el código.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -89,11 +91,11 @@ Deno.serve(async (req) => {
   // ---------- Administrar Elio desde la consola (R-201, SQL 34). Nunca se exponen conversaciones. ----------
   const quien = String(b.quien ?? "Dueño").replace(/[<>]/g, "").slice(0, 80);
   const idPet = String(b.id_peticion ?? "");
-  const escribe = ["activar_plan", "extender", "creditos", "pausar", "reactivar", "invitar"].includes(String(b.accion));
+  const escribe = ["activar_plan", "extender", "creditos", "pausar", "reactivar", "invitar", "eliminar_pedir", "eliminar_confirmar"].includes(String(b.accion));
   if (escribe && !/^[A-Za-z0-9_-]{8,70}$/.test(idPet)) return r(400, { ok: false, motivo: "id_peticion" });
   const errorDe = (e: { message?: string } | null) => {
     const m = String(e?.message ?? "");
-    const c = ["PLAN", "MESES", "MEDIO", "MONTO", "OPERACION_REPETIDA", "OPERACION", "USUARIO", "DIAS", "MOTIVO", "SIN_PLAN", "CANTIDAD"].find((k) => m.includes(k));
+    const c = ["PLAN", "MESES", "MEDIO", "MONTO", "OPERACION_REPETIDA", "OPERACION", "USUARIO", "DIAS", "MOTIVO", "SIN_PLAN", "CANTIDAD", "ADMIN", "ESPERA", "SIN_CODIGO", "CODIGO_VENCIDO", "INTENTOS", "CODIGO"].find((k) => m.includes(k));
     return r(c === "USUARIO" ? 404 : c ? 400 : 500, { ok: false, motivo: c ? c.toLowerCase() : "error" });
   };
 
@@ -151,6 +153,26 @@ Deno.serve(async (req) => {
       vence = (data as { vence?: string })?.vence ?? null;
     }
     return r(200, { ok: true, id: uid, cuenta_nueva: nueva, correo_enviado: nueva, plan, vence });
+  }
+
+  // Eliminar cuenta (SQL 36): 1) pedir código → llega SIEMPRE a rrios@flexgogroup.com (fijo en la base); 2) confirmar con el código.
+  if (b.accion === "eliminar_pedir") {
+    const id = String(b.id ?? ""); if (!UUID.test(id)) return r(400, { ok: false, motivo: "invalido" });
+    const { data, error } = await admin.rpc("elio_puente_eliminar_pedir", { u: id, quien, id_peticion: idPet });
+    return error ? errorDe(error) : r(200, data);
+  }
+  if (b.accion === "eliminar_confirmar") {
+    const id = String(b.id ?? ""); if (!UUID.test(id)) return r(400, { ok: false, motivo: "invalido" });
+    const { data, error } = await admin.rpc("elio_puente_eliminar_validar", { u: id, codigo: String(b.codigo ?? "").trim(), quien, id_peticion: idPet });
+    if (error) return errorDe(error);
+    // Archivos de la Biblioteca (carpeta con el id de la persona) y luego la cuenta: lo demás se borra en cascada
+    try {
+      const { data: archivos } = await admin.storage.from("biblioteca").list(id, { limit: 1000 });
+      if (archivos?.length) await admin.storage.from("biblioteca").remove(archivos.map((a) => `${id}/${a.name}`));
+    } catch (e) { console.warn("eliminar archivos", String(e)); }
+    const { error: eDel } = await admin.auth.admin.deleteUser(id);
+    if (eDel) { console.error("eliminar cuenta", eDel.message); return r(500, { ok: false, motivo: "error" }); }
+    return r(200, { ok: true, eliminado: true, correo: (data as { correo?: string })?.correo ?? null });
   }
 
   return r(400, { ok: false, motivo: "invalido" });
