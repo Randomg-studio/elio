@@ -500,3 +500,9 @@ body.es-invitado .enc-vincular{display:none}
 .motivo-valor{display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%;margin-top:6px}
 .motivo-valor input{flex:1;min-width:160px;font-size:13px;padding:5px 8px;border-radius:8px}
 .acciones{flex-wrap:wrap;align-items:center}
+
+/* Buscador de chats, voz y escuchar */
+.buscar-chats{width:100%;margin:4px 0 8px;padding:7px 10px;border-radius:10px;font-size:13px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:inherit}
+#b-voz.grabando{outline:2px solid #ff5a5a;animation:latido 1s infinite}
+@keyframes latido{50%{opacity:.6}}
+#ver-instalar[hidden]{display:none}
