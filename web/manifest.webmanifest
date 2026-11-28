@@ -1,0 +1,15 @@
+{
+  "name": "Elio · la IA de FlexGo Group",
+  "short_name": "Elio",
+  "description": "Tu asistente de inteligencia artificial para estudiar, trabajar y hacer crecer tu negocio.",
+  "lang": "es-PE",
+  "start_url": "./?app=1",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#05070d",
+  "theme_color": "#05070d",
+  "icons": [
+    { "src": "img/Elio_Icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/Elio_Icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

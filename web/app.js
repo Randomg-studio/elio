@@ -285,12 +285,32 @@ async function cargarChats() {
   E.chats = data || []; pintarChats();
 }
 let verTodos = false;
-function pintarChats() {
-  const lista = verTodos ? E.chats : E.chats.slice(0, 8);
+function pintarChats(filtrados) {
+  const lista = filtrados || (verTodos ? E.chats : E.chats.slice(0, 8));
   $('#lista-chats').innerHTML = lista.length ? lista.map((c) => `<div class="chat-item ${c.id === E.conv ? 'on' : ''}" data-id="${c.id}"><button class="abrir" title="${esc(c.titulo)}">${c.fijado ? '<b class="pin" aria-label="Fijado">📌</b>' : '<svg><use href="#i-burbuja"/></svg>'}<span>${esc(c.titulo)}</span></button><button class="icono borrar" aria-label="Opciones del chat" title="Opciones del chat"><svg><use href="#i-puntos"/></svg></button></div>`).join('')
     : '<p class="vacio-chats">Aún no tienes conversaciones.</p>';
-  $('#ver-mas').classList.toggle('oculto', verTodos || E.chats.length <= 8);
+  $('#ver-mas').classList.toggle('oculto', !!filtrados || verTodos || E.chats.length <= 8);
+  if (filtrados && !filtrados.length) $('#lista-chats').innerHTML = '<p class="vacio-chats">No encontré chats con esas palabras.</p>';
 }
+// Buscador de chats: por título y por lo escrito en tus mensajes (solo tus chats; los de proyectos cerrados no aparecen)
+let buscarT = null;
+$('#buscar-chats').addEventListener('input', () => {
+  clearTimeout(buscarT);
+  buscarT = setTimeout(async () => {
+    const q = $('#buscar-chats').value.trim();
+    if (q.length < 2) return pintarChats();
+    const ql = q.toLowerCase();
+    const porTitulo = E.chats.filter((c) => (c.titulo || '').toLowerCase().includes(ql));
+    let porTexto = [];
+    if (sb && !DEMO) {
+      const patron = '%' + q.replace(/[%_\\]/g, (m) => '\\' + m) + '%';
+      const { data: ms } = await sb.from('mensajes').select('conversacion').ilike('contenido', patron).order('id', { ascending: false }).limit(40);
+      const ids = [...new Set((ms || []).map((m) => m.conversacion))].filter((id) => !porTitulo.some((c) => c.id === id));
+      if (ids.length) { const { data: cs } = await sb.from('conversaciones').select('id,titulo,fijado,proyecto').in('id', ids.slice(0, 20)); porTexto = (cs || []).filter((c) => !c.proyecto); }
+    }
+    if ($('#buscar-chats').value.trim() === q) pintarChats([...porTitulo, ...porTexto].slice(0, 30));
+  }, 300);
+});
 $('#ver-mas').addEventListener('click', () => { verTodos = true; pintarChats(); });
 $('#lista-chats').addEventListener('click', async (e) => {
   const it = e.target.closest('.chat-item'); if (!it) return;
@@ -336,6 +356,10 @@ function burbujaElio() {
         const acc = document.createElement('div'); acc.className = 'acciones';
         acc.innerHTML = '<button data-a="copiar">📋 Copiar</button>';
         acc.querySelector('button').onclick = () => navigator.clipboard.writeText(t).then(() => toast('Copiado ✔'));
+        if ('speechSynthesis' in window) {
+          const oir = document.createElement('button'); oir.textContent = '🔊 Escuchar'; oir.title = 'Leer la respuesta en voz alta';
+          oir.onclick = () => leerEnVoz(t, oir); acc.append(oir);
+        }
         if (mid && !E.invitado && !DEMO) acc.append(botonesValorar(mid));
         if (mid && E.cred?.plan === 'ultra') {
           const r = document.createElement('button'); r.textContent = '🌿 Rama desde aquí'; r.title = 'Copia el chat hasta esta respuesta para probar otro camino (máximo 5 ramas por chat)';
@@ -428,6 +452,42 @@ function taparSecretosWeb(texto) {
   return { texto: t, hallados: [...h] };
 }
 const CANARIO_WEB = "ELIO-CANARIO-7Q2X-NO-REVELAR";
+
+// ---------- Voz: dictar (micrófono) y escuchar respuestas, con lo que trae el navegador (sin costo) ----------
+function leerEnVoz(texto, boton) {
+  if (speechSynthesis.speaking) { speechSynthesis.cancel(); document.querySelectorAll('.leyendo').forEach((b) => { b.classList.remove('leyendo'); b.textContent = '🔊 Escuchar'; }); if (boton?.dataset.sonando) { delete boton.dataset.sonando; return; } }
+  const limpio = String(texto).replace(/```[\s\S]*?```/g, ' (bloque de código) ').replace(/[#*_>`|~]/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 4000);
+  const u = new SpeechSynthesisUtterance(limpio); u.lang = 'es-PE';
+  const voz = speechSynthesis.getVoices().find((v) => /^es-(PE|419|MX|US)/i.test(v.lang)) || speechSynthesis.getVoices().find((v) => /^es/i.test(v.lang));
+  if (voz) u.voice = voz;
+  u.onend = () => { boton.classList.remove('leyendo'); boton.textContent = '🔊 Escuchar'; delete boton.dataset.sonando; };
+  boton.classList.add('leyendo'); boton.textContent = '⏹ Detener'; boton.dataset.sonando = '1';
+  speechSynthesis.speak(u);
+}
+const Reconocer = window.SpeechRecognition || window.webkitSpeechRecognition;
+let dictado = null;
+$('#b-voz').addEventListener('click', () => {
+  if (!Reconocer) return toast('Tu navegador no permite dictar por voz. Prueba con Chrome o con el teclado por voz de tu celular.');
+  if (dictado) { dictado.stop(); return; }
+  const ta = $('#texto'), base = ta.value ? ta.value.trimEnd() + ' ' : '';
+  dictado = new Reconocer(); dictado.lang = 'es-PE'; dictado.interimResults = true; dictado.continuous = false;
+  dictado.onresult = (ev) => { let t = ''; for (const r of ev.results) t += r[0].transcript; ta.value = base + t; ta.dispatchEvent(new Event('input', { bubbles: true })); };
+  dictado.onerror = (ev) => { if (ev.error === 'not-allowed') toast('Activa el permiso del micrófono para dictar.'); };
+  dictado.onend = () => { dictado = null; $('#b-voz').classList.remove('grabando'); ta.focus(); };
+  $('#b-voz').classList.add('grabando'); dictado.start(); toast('Te escucho… habla ahora.');
+});
+// ---------- App instalable (PWA) ----------
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+let instalarEvento = null;
+const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent), yaInstalada = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instalarEvento = e; $('#ver-instalar').hidden = false; });
+if (esIOS && !yaInstalada) $('#ver-instalar').hidden = false;
+$('#ver-instalar').addEventListener('click', async () => {
+  $('#menu-usuario').classList.add('oculto');
+  if (instalarEvento) { instalarEvento.prompt(); const r = await instalarEvento.userChoice; if (r.outcome === 'accepted') { $('#ver-instalar').hidden = true; toast('¡Listo! Elio quedó en tu pantalla de inicio ✔'); } instalarEvento = null; return; }
+  if (esIOS) toast('En iPhone: toca Compartir (el cuadrado con la flecha) y luego «Agregar a inicio».');
+});
+addEventListener('appinstalled', () => { $('#ver-instalar').hidden = true; });
 
 const ES_RECORDATORIO = /^\s*(recu[eé]rdame|recordarme|recu[eé]rdales?|an[oó]tame|anota en mi d[ií]a|agrega a mi d[ií]a)\b/i;
 async function enviar(texto, adjunto) {
