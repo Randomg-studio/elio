@@ -64,6 +64,7 @@ input:not([type=checkbox]),textarea{font:inherit;color:var(--texto);background:t
 .boton.google{border-radius:999px;height:54px;background:rgba(5,9,18,.55)}
 .boton.google .g{width:24px;height:24px;stroke:none}
 .cambiar{text-align:center;margin-top:22px;color:#c3d1e8}
+.pie-legal{text-align:center;margin:16px 0 0;font-size:12.5px;color:#c3d1e8}.pie-legal a{color:inherit}
 .solo-registro{display:none!important}
 #acceso.registro .solo-registro{display:flex!important}
 #acceso.registro .fuerza.solo-registro{display:block!important}

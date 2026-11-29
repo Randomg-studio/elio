@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Elio">
 <link rel="preload" href="fuentes/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=32">
+<link rel="stylesheet" href="app.css?v=33">
 </head>
 <body>
 <!-- Iconos (SVG reutilizables) -->
@@ -91,6 +91,7 @@
       <button class="boton google" type="button" id="s-google"><svg viewBox="0 0 48 48" class="g"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3A12 12 0 1 1 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7A20 20 0 1 0 44 24c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8A12 12 0 0 1 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7A20 20 0 0 0 6.3 14.7z"/><path fill="#4CAF50" d="M24 44a20 20 0 0 0 13.5-5.2l-6.2-5.3A12 12 0 0 1 12.7 28l-6.5 5A20 20 0 0 0 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg> Continuar con Google <em>Muy pronto</em></button>
       <p class="cambiar" id="cambiar-modo"><span>¿Aún no tienes una cuenta?</span> <button class="enlace" type="button" data-ir-modo="registro">Crear cuenta</button></p>
     </form>
+    <p class="pie-legal"><a href="terminos.html" target="_blank">Términos</a> · <a href="privacidad.html" target="_blank">Privacidad</a> · <a href="libro-reclamaciones.html" target="_blank">📕 Libro de Reclamaciones</a></p>
   </section>
 </main>
 
@@ -148,6 +149,7 @@
         <button id="ver-privacidad" role="menuitem">Privacidad y mis datos</button>
         <a href="terminos.html" target="_blank" role="menuitem">Términos y privacidad</a>
         <a href="privacidad.html#cookies" target="_blank" role="menuitem">Cookies</a>
+        <a href="libro-reclamaciones.html" target="_blank" role="menuitem">📕 Libro de Reclamaciones</a>
         <button id="salir" role="menuitem">Cerrar sesión</button>
       </div>
     </div>
@@ -212,7 +214,7 @@
         <button class="enviar" id="enviar" type="submit" aria-label="Enviar"><svg><use href="#i-enviar"/></svg></button>
       </div>
     </form>
-    <p class="nota-ia"><span id="medidor"></span>Elio puede equivocarse: revisa la información importante. No compartas contraseñas, códigos ni datos sensibles de otras personas. · <a href="#" id="pie-resena">⭐ Dejar mi reseña</a> · <a href="privacidad.html#cookies" target="_blank">Cookies</a></p>
+    <p class="nota-ia"><span id="medidor"></span>Elio es una inteligencia artificial y puede equivocarse: revisa la información importante. No compartas contraseñas, códigos ni datos sensibles de otras personas. · <a href="#" id="pie-resena">⭐ Dejar mi reseña</a> · <a href="privacidad.html#cookies" target="_blank">Cookies</a> · <a href="libro-reclamaciones.html" target="_blank">📕 Libro de Reclamaciones</a></p>
   </section>
 </div>
 
@@ -508,8 +510,8 @@
   <div class="modal-caja ancha vidrio">
     <button class="icono cerrar" data-cerrar aria-label="Cerrar">✕</button>
     <h2 id="tribunal-t">🗣️ Lleva tu idea a debate</h2>
-    <p class="nota">Para estudiantes, docentes e instituciones: escribe una idea, una postura, tu tema de tesis o un proyecto. Un <b>equipo a favor</b> y un <b>equipo en contra</b> argumentan, <b>12 evaluadores</b> con miradas distintas (una profesora, un estudiante, un verificador de datos…) opinan por separado y un <b>moderador</b> cierra con las 3 mejoras más pedidas.</p>
-    <p class="nota aviso-etico">🎓 Es un ejercicio para pensar y argumentar mejor. Los evaluadores son perfiles simulados por la IA: revisa los datos con fuentes confiables y cumple las reglas de tu institución sobre el uso de IA.</p>
+    <p class="nota">Para estudiantes, docentes e instituciones (como apoyo para pensar, nunca para calificar ni decidir sobre alumnos): escribe una idea, una postura, tu tema de tesis o un proyecto. Un <b>equipo a favor</b> y un <b>equipo en contra</b> argumentan, <b>12 evaluadores</b> con miradas distintas (una profesora, un estudiante, un verificador de datos…) opinan por separado y un <b>moderador</b> cierra con las 3 mejoras más pedidas.</p>
+    <p class="nota aviso-etico">🎓 Es un ejercicio para pensar y argumentar mejor, no una nota ni una evaluación oficial: no reemplaza a tu profesor ni sirve para calificar a alumnos. Los evaluadores son perfiles simulados por la IA: revisa los datos con fuentes confiables y cumple las reglas de tu institución sobre el uso de IA.</p>
     <form id="tr-form">
       <div class="tr-nivel" role="radiogroup" aria-label="¿Para quién es?"><button type="button" data-nivel="secundaria">Secundaria</button><button type="button" data-nivel="universidad">Universidad</button><button type="button" data-nivel="docente">Docente</button><button type="button" class="on" data-nivel="general">Otro</button></div>
       <textarea id="tr-idea" rows="4" maxlength="3000" placeholder="Ej.: Los celulares deberían usarse en clase como herramienta de aprendizaje. · Mi tema de tesis: el uso de Yape en las bodegas de Tarapoto." aria-label="Tu idea"></textarea>
@@ -534,7 +536,7 @@
   <div class="modal-caja ancha vidrio">
     <button class="icono cerrar" data-cerrar aria-label="Cerrar">✕</button>
     <h2 id="academico-t">Trabajos académicos</h2>
-    <p class="nota aviso-etico">🎓 Elio es un <b>apoyo para estudiar</b>: te ayuda a citar bien y a ordenar tu trabajo, pero el trabajo es tuyo. Cumple siempre las reglas de tu universidad sobre el uso de IA y revisa cada referencia con la fuente original. Elio <b>nunca inventa</b> referencias: solo da formato a fuentes reales que tú indicas.</p>
+    <p class="nota aviso-etico">🎓 <b>Uso honesto.</b> Elio es una <b>inteligencia artificial</b> y un <b>apoyo para aprender</b>: te ayuda a entender, a citar bien y a ordenar tus ideas, pero <b>no reemplaza tu trabajo</b> ni la evaluación de tu profesor o asesor. El trabajo es tuyo: no entregues como propio lo que escribió una IA, declara su uso si tu institución lo pide y cumple sus reglas. Revisa cada referencia con la fuente original. Elio <b>nunca inventa</b> referencias: solo da formato a fuentes reales que tú indicas.</p>
     <div class="b-pestanas" role="tablist">
       <button type="button" class="on" data-apest="citar" role="tab">✍️ Citar una fuente</button>
       <button type="button" data-apest="lista" role="tab">📚 Mis referencias</button>
@@ -560,7 +562,7 @@
       <div id="l-lista" class="b-lista"></div>
     </div>
     <div id="ac-tesis" class="oculto">
-      <p class="nota">Cuéntale a Elio tu carrera y 2 o 3 temas que te gustan. Cada tema pasa por 3 filtros (¿te interesa?, ¿lo conoces?, ¿tienes acceso a datos?) y Elio te propone <b>3 temas acotados</b> con su pregunta, objetivos y tipo de estudio. Elio <b>no inventa</b> autores ni fuentes: te dice <b>dónde buscar</b> (ALICIA, RENATI, SciELO, el repositorio de tu universidad…).</p>
+      <p class="nota">Cuéntale a Elio tu carrera y 2 o 3 temas que te gustan. Cada tema pasa por 3 filtros (¿te interesa?, ¿lo conoces?, ¿tienes acceso a datos?) y Elio te propone <b>3 temas acotados</b> con su pregunta, objetivos y tipo de estudio. Elio <b>no inventa</b> autores ni fuentes: te dice <b>dónde buscar</b> (ALICIA, RENATI, SciELO, el repositorio de tu universidad…). Son ideas generadas por una IA para conversar con tu asesor: la elección, la investigación y la redacción son tuyas.</p>
       <form id="ts-form" class="a-form">
         <div class="a-fila"><input id="ts-carrera" maxlength="160" placeholder="Tu carrera (ej.: Administración)" aria-label="Carrera" required><input id="ts-univ" maxlength="160" placeholder="Universidad o instituto (opcional)" aria-label="Universidad"></div>
         <select id="ts-nivel" aria-label="Tipo de trabajo"><option value="licenciatura">Tesis de licenciatura o título</option><option value="bachiller">Trabajo para el bachillerato</option><option value="maestria">Tesis de maestría</option><option value="tecnico">Trabajo de instituto técnico</option><option value="monografia">Monografía o proyecto escolar</option></select>
