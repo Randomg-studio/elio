@@ -1,0 +1,131 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Libro de Reclamaciones · Elio</title><link rel="icon" href="img/Elio_Icono-48.png">
+<style>
+:root{--fondo:#F1F6FB;--texto:#18283F;--titulo:#102449;--enlace:#0756D8;--caja:#fff;--borde:#cfdbea;--suave:#5b6b85;--error:#b3261e;--ok:#0b7a43}
+@media(prefers-color-scheme:dark){:root{--fondo:#0b1830;--texto:#e6eef9;--titulo:#fff;--enlace:#00C6EB;--caja:#10223f;--borde:#29406a;--suave:#9fb1cc;--error:#ff8a80;--ok:#6fe0a5}}
+*{box-sizing:border-box}
+body{font-family:Manrope,system-ui,sans-serif;max-width:760px;margin:0 auto;padding:32px 16px;line-height:1.6;color:var(--texto);background:var(--fondo)}
+h1{color:var(--titulo);margin:8px 0 4px}h2{font-size:17px;margin:22px 0 8px;color:var(--titulo)}a{color:var(--enlace)}
+.libro{display:flex;gap:12px;align-items:center}.libro svg{width:44px;height:44px;flex:none}
+.caja{background:var(--caja);border:1px solid var(--borde);border-radius:14px;padding:16px;margin:14px 0}
+.prov p{margin:2px 0}.pend{color:var(--suave);font-style:italic}
+label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
+input,select,textarea{width:100%;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--borde);background:var(--fondo);color:var(--texto)}
+textarea{resize:vertical}
+.fila{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:560px){.fila{grid-template-columns:1fr}}
+.opciones{display:flex;gap:16px;flex-wrap:wrap}.opciones label{font-weight:500;display:flex;gap:6px;align-items:flex-start;margin:4px 0}.opciones input{width:auto;margin-top:5px}
+.check{display:flex;gap:8px;align-items:flex-start;font-weight:500}.check input{width:auto;margin-top:5px}
+small{color:var(--suave);font-weight:400}
+.trampa{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+button{font:inherit;font-weight:700;padding:12px 18px;border-radius:12px;border:0;background:#0756D8;color:#fff;cursor:pointer}button:disabled{opacity:.6;cursor:wait}
+.sec{background:transparent;color:var(--enlace);border:1px solid var(--borde)}
+#aviso{color:var(--error);font-weight:600;min-height:1.4em}
+#listo h2{color:var(--ok)}
+.oculto{display:none}
+@media print{body{background:#fff;color:#000}form,.no-imprimir{display:none!important}.caja{border-color:#999}}
+</style></head><body>
+<p class="no-imprimir"><a href="./">← Volver a Elio</a></p>
+<div class="libro">
+  <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="6" width="34" height="38" rx="4" fill="#0756D8"/><rect x="12" y="11" width="24" height="28" rx="2" fill="#fff"/><path d="M16 18h16M16 23h16M16 28h10" stroke="#0756D8" stroke-width="2.4" stroke-linecap="round"/></svg>
+  <div><h1>Libro de Reclamaciones</h1><small>Conforme al Código de Protección y Defensa del Consumidor (Ley 29571) y su Reglamento del Libro de Reclamaciones.</small></div>
+</div>
+
+<div class="caja prov" id="proveedor">
+  <p><b>Proveedor:</b> <span id="p-nombre">FlexGo Group (Elio)</span></p>
+  <p><b>Razón social:</b> <span id="p-razon" class="pend">Se completará al obtener el RUC</span></p>
+  <p><b>RUC:</b> <span id="p-ruc" class="pend">Se completará al obtenerlo</span></p>
+  <p><b>Domicilio:</b> <span id="p-dom">Tarapoto, San Martín, Perú</span></p>
+  <p><b>Sitio:</b> elio.flexgogroup.com · <b>Correo:</b> <a href="mailto:reclamos@flexgogroup.com">reclamos@flexgogroup.com</a></p>
+</div>
+
+<div class="caja no-imprimir">
+  <p style="margin:0"><b>Reclamo:</b> disconformidad relacionada con los productos o servicios. <b>Queja:</b> disconformidad no relacionada con los productos o servicios, o malestar respecto a la atención al público.</p>
+  <p style="margin:8px 0 0">Te respondemos por correo en un plazo máximo de <b>15 días hábiles</b>. Al enviar recibes al instante una copia con tu número de hoja.</p>
+</div>
+
+<form id="f" novalidate>
+  <h2>1. Identificación del consumidor</h2>
+  <label for="nombre">Nombre completo *</label><input id="nombre" maxlength="120" autocomplete="name" required>
+  <div class="fila">
+    <div><label for="tipo_doc">Documento *</label><select id="tipo_doc"><option>DNI</option><option value="CE">Carné de extranjería</option><option>Pasaporte</option><option>RUC</option></select></div>
+    <div><label for="num_doc">Número *</label><input id="num_doc" maxlength="15" inputmode="numeric" required></div>
+  </div>
+  <label for="domicilio">Domicilio *</label><input id="domicilio" maxlength="250" autocomplete="street-address" required>
+  <div class="fila">
+    <div><label for="telefono">Teléfono</label><input id="telefono" maxlength="20" inputmode="tel" autocomplete="tel"></div>
+    <div><label for="correo">Correo electrónico * <small>(aquí llega la copia y la respuesta)</small></label><input id="correo" type="email" maxlength="160" autocomplete="email" required></div>
+  </div>
+  <label class="check"><input type="checkbox" id="menor"> Soy menor de edad</label>
+  <div id="caja-apod" class="oculto"><label for="apoderado">Nombre de tu madre, padre o apoderado *</label><input id="apoderado" maxlength="120"></div>
+
+  <h2>2. Identificación del bien contratado</h2>
+  <div class="opciones" role="radiogroup" aria-label="Producto o servicio">
+    <label><input type="radio" name="bien" value="servicio" checked> Servicio</label>
+    <label><input type="radio" name="bien" value="producto"> Producto</label>
+  </div>
+  <div class="fila">
+    <div><label for="bien_detalle">¿Qué contrataste? *</label><select id="bien_detalle"><option>Elio Libre (gratis)</option><option>Elio Impulso</option><option>Elio Ultra</option><option value="otro">Otro</option></select></div>
+    <div><label for="monto">Monto reclamado (S/) <small>(si aplica)</small></label><input id="monto" inputmode="decimal" maxlength="10" placeholder="Ej.: 56.99"></div>
+  </div>
+  <div id="caja-otro" class="oculto"><label for="otro">Describe el producto o servicio *</label><input id="otro" maxlength="180"></div>
+
+  <h2>3. Detalle de la reclamación y pedido del consumidor</h2>
+  <div class="opciones" role="radiogroup" aria-label="Tipo">
+    <label><input type="radio" name="tipo" value="reclamo" checked> Reclamo</label>
+    <label><input type="radio" name="tipo" value="queja"> Queja</label>
+  </div>
+  <label for="detalle">Detalle *</label><textarea id="detalle" rows="5" maxlength="3000" required placeholder="Cuéntanos qué pasó, con fechas si las tienes."></textarea>
+  <label for="pedido">Pedido *</label><textarea id="pedido" rows="3" maxlength="1500" required placeholder="¿Qué solución esperas?"></textarea>
+  <div class="trampa" aria-hidden="true"><label for="web">No llenar</label><input id="web" tabindex="-1" autocomplete="off"></div>
+
+  <label class="check"><input type="checkbox" id="acepto"> Declaro que los datos son verdaderos y acepto que me respondan al correo indicado. Mis datos se usan solo para atender esta hoja y se guardan el tiempo que exige la ley (ver la <a href="privacidad.html#reclamaciones" target="_blank">Política de privacidad</a>).</label>
+  <p id="aviso" role="alert"></p>
+  <button type="submit" id="enviar">Enviar hoja de reclamación</button>
+  <p><small>La formulación del reclamo no impide acudir a otras vías de solución de controversias ni es requisito previo para interponer una denuncia ante el INDECOPI. El proveedor deberá dar respuesta al reclamo o queja en un plazo no mayor a quince (15) días hábiles improrrogables.</small></p>
+</form>
+
+<div id="listo" class="caja oculto" role="status">
+  <h2>✓ Tu hoja fue registrada</h2>
+  <p><b>Número de hoja:</b> <span id="l-codigo"></span><br><b>Fecha:</b> <span id="l-fecha"></span><br><b>Respuesta a más tardar:</b> <span id="l-vence"></span></p>
+  <p>Enviamos una copia a <b id="l-correo"></b>. Si no la ves, revisa tu carpeta de spam.</p>
+  <div id="l-resumen"></div>
+  <p class="no-imprimir"><button type="button" class="sec" onclick="window.print()">Imprimir o guardar en PDF</button></p>
+</div>
+
+<script src="config.js"></script>
+<script>
+(() => {
+  const C = window.ELIO_CONFIG, $ = (id) => document.getElementById(id);
+  const rpc = (fn, body) => fetch(C.SUPABASE_URL + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: C.SUPABASE_KEY, Authorization: 'Bearer ' + C.SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const poner = (id, v) => { if (v) { $(id).textContent = v; $(id).classList.remove('pend'); } };
+  rpc('elio_libro_proveedor').then((r) => r.ok ? r.json() : null).then((p) => { if (!p) return; poner('p-nombre', p.nombre_comercial); poner('p-razon', p.razon_social); poner('p-ruc', p.ruc); poner('p-dom', p.domicilio); }).catch(() => {});
+  $('menor').addEventListener('change', () => $('caja-apod').classList.toggle('oculto', !$('menor').checked));
+  $('bien_detalle').addEventListener('change', () => $('caja-otro').classList.toggle('oculto', $('bien_detalle').value !== 'otro'));
+  const MOTIVOS = { DATOS: 'Revisa los campos con asterisco: falta algún dato o es muy corto.', CORREO: 'Revisa tu correo electrónico.', DOCUMENTO: 'Revisa el número de documento (DNI: 8 dígitos; RUC: 11 dígitos).', APODERADO: 'Escribe el nombre de tu madre, padre o apoderado.', MONTO: 'Escribe el monto solo con números, por ejemplo 56.99.', LIMITE: 'Ya registraste varias hojas hoy. Si necesitas algo más, escríbenos a reclamos@flexgogroup.com.' };
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  $('f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const aviso = $('aviso'); aviso.textContent = '';
+    if (!$('acepto').checked) { aviso.textContent = 'Marca la casilla de declaración para enviar.'; return; }
+    const otro = $('bien_detalle').value === 'otro';
+    const d = {
+      tipo: document.querySelector('input[name=tipo]:checked').value, nombre: $('nombre').value, tipo_doc: $('tipo_doc').value, num_doc: $('num_doc').value,
+      domicilio: $('domicilio').value, telefono: $('telefono').value, correo: $('correo').value, menor: $('menor').checked, apoderado: $('apoderado').value,
+      bien: document.querySelector('input[name=bien]:checked').value, bien_detalle: otro ? $('otro').value : $('bien_detalle').value,
+      monto: $('monto').value.replace(',', '.').trim(), detalle: $('detalle').value, pedido: $('pedido').value, web: $('web').value,
+    };
+    $('enviar').disabled = true;
+    try {
+      const r = await rpc('elio_libro_registrar', { d });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) { const m = String(j.message || ''); aviso.textContent = MOTIVOS[Object.keys(MOTIVOS).find((k) => m.includes(k))] || 'No se pudo registrar. Inténtalo de nuevo o escríbenos a reclamos@flexgogroup.com.'; return; }
+      const f = (x) => new Date(x).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'long', timeStyle: 'short' });
+      $('l-codigo').textContent = j.codigo; $('l-fecha').textContent = f(j.fecha);
+      $('l-vence').textContent = new Date(j.vence + 'T12:00:00').toLocaleDateString('es-PE', { dateStyle: 'long' }); $('l-correo').textContent = j.correo;
+      $('l-resumen').innerHTML = '<p><b>' + (d.tipo === 'reclamo' ? 'Reclamo' : 'Queja') + ':</b> ' + esc(d.detalle) + '</p><p><b>Pedido:</b> ' + esc(d.pedido) + '</p><p><b>Bien:</b> ' + esc(d.bien_detalle) + (d.monto ? ' · S/ ' + esc(d.monto) : '') + '</p>';
+      $('f').classList.add('oculto'); $('listo').classList.remove('oculto'); window.scrollTo(0, 0);
+    } catch { aviso.textContent = 'Sin conexión. Revisa tu internet e inténtalo de nuevo.'; }
+    finally { $('enviar').disabled = false; }
+  });
+})();
+</script>
+</body></html>
