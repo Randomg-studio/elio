@@ -6,6 +6,8 @@
 //       → { ok, resenas: [{ id, estrellas, texto, nombre, plan, estado, publicar, fecha, correo_vista }] } (máx. 100, más recientes primero)
 //   { accion: "moderar", id, estado: "aprobada"|"rechazada", motivo? } → { ok }
 //   { accion: "por_cobrar" } → formato común R-190 { ok, producto: "elio", generado, items: [...] }
+//   { accion: "pagos", desde: "AAAA-MM-DD" } → { ok, producto: "elio", desde, pagos: [{ id, fecha, monto, moneda: "PEN", medio, plan_o_concepto, correo_vista, id_peticion }] }
+//     (R-206.1, SQL 37: solo aprobados con monto > 0, máx. 500; id_peticion solo si el pago vino de la consola, si no null)
 //   Administrar Elio (R-201, SQL 34). Las acciones que cambian algo exigen id_peticion único (8-70 de [A-Za-z0-9_-]) y aceptan quien.
 //   { accion: "usuarios", q?, pagina? } → { ok, total, pagina, usuarios: [{ id, nombre, correo_vista, plan, plan_propio, vence, estado, creditos_semana, creditos_usados, creado }] } (50 por página)
 //   { accion: "usuario", id } → { ok, id, nombre, correo, plan, plan_propio, vence, estado, pausado_motivo, creado, creditos, pagos[10], uso_30_dias, registro[20] }
@@ -84,6 +86,16 @@ Deno.serve(async (req) => {
   // Lista común «Por cobrar» (R-190): por vencer, vencidos, pausados y recuperados. Sin celular, id ni comprobante.
   if (b.accion === "por_cobrar") {
     const { data, error } = await admin.rpc("elio_puente_por_cobrar");
+    if (error) return r(500, { ok: false, motivo: "error" });
+    return r(200, data);
+  }
+
+  // Libro único de cobros (R-206.1, SQL 37): pagos aprobados desde una fecha. Solo lectura, correo tapado.
+  if (b.accion === "pagos") {
+    const desde = String(b.desde ?? "");
+    const d = new Date(desde + "T00:00:00Z");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(desde) || isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== desde || d.getTime() > Date.now() + 86_400_000) return r(400, { ok: false, motivo: "desde" });
+    const { data, error } = await admin.rpc("elio_puente_pagos", { desde });
     if (error) return r(500, { ok: false, motivo: "error" });
     return r(200, data);
   }
