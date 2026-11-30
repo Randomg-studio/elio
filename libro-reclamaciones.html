@@ -86,7 +86,7 @@ button{font:inherit;font-weight:700;padding:12px 18px;border-radius:12px;border:
 <div id="listo" class="caja oculto" role="status">
   <h2>✓ Tu hoja fue registrada</h2>
   <p><b>Número de hoja:</b> <span id="l-codigo"></span><br><b>Fecha:</b> <span id="l-fecha"></span><br><b>Respuesta a más tardar:</b> <span id="l-vence"></span></p>
-  <p>Enviamos una copia a <b id="l-correo"></b>. Si no la ves, revisa tu carpeta de spam.</p>
+  <p id="l-copia">Enviamos una copia a <b id="l-correo"></b>. Si no la ves, revisa tu carpeta de spam.</p>
   <div id="l-resumen"></div>
   <p class="no-imprimir"><button type="button" class="sec" onclick="window.print()">Imprimir o guardar en PDF</button></p>
 </div>
@@ -121,6 +121,7 @@ button{font:inherit;font-weight:700;padding:12px 18px;border-radius:12px;border:
       const f = (x) => new Date(x).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'long', timeStyle: 'short' });
       $('l-codigo').textContent = j.codigo; $('l-fecha').textContent = f(j.fecha);
       $('l-vence').textContent = new Date(j.vence + 'T12:00:00').toLocaleDateString('es-PE', { dateStyle: 'long' }); $('l-correo').textContent = j.correo;
+      if (j.copia === false) $('l-copia').textContent = 'Hoy no pudimos enviarte la copia por correo. Guarda o imprime esta página: es tu constancia. La respuesta igual te llegará a ' + j.correo + '.';
       $('l-resumen').innerHTML = '<p><b>' + (d.tipo === 'reclamo' ? 'Reclamo' : 'Queja') + ':</b> ' + esc(d.detalle) + '</p><p><b>Pedido:</b> ' + esc(d.pedido) + '</p><p><b>Bien:</b> ' + esc(d.bien_detalle) + (d.monto ? ' · S/ ' + esc(d.monto) : '') + '</p>';
       $('f').classList.add('oculto'); $('listo').classList.remove('oculto'); window.scrollTo(0, 0);
     } catch { aviso.textContent = 'Sin conexión. Revisa tu internet e inténtalo de nuevo.'; }
