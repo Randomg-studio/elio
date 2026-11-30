@@ -628,9 +628,10 @@ Deno.serve(async (req) => {
     return json(c, 503, { mensaje: "Elio está con mucha demanda en este momento. Inténtalo en unas horas." });
 
   // Escudo de enlaces (R-219): ANTES de la IA, del cupo y de guardar. Lo peligroso no llega a la IA ni queda guardado.
+  // Invitados: la pausa va por conexión (IP y día), sin el navegador, para que cambiar de navegador no la esquive.
+  const ipEsc = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "sin-ip";
+  const quienEsc = user?.id ?? "inv:" + await sha256(`${SAL}|${ipEsc}|${hoy}`);
   if (texto && pareceEnlace(texto)) {
-    const ipEsc = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "sin-ip";
-    const quienEsc = user?.id ?? "inv:" + await sha256(`${SAL}|${ipEsc}|${req.headers.get("user-agent") ?? ""}|${hoy}`);
     const esc = await escudoRevisar(texto, { producto: "elio", quien: quienEsc, clave: Deno.env.get("ESCUDO_CLAVE") });
     if (esc.nivel === "peligroso" || esc.nivel === "pausado") {
       await evento(user?.id ?? null, user ? "chat" : "invitado", "ENLACE_BLOQUEADO", undefined, `${esc.motivos[0] ?? esc.nivel}|${esc.dominios.join(",")}`);
@@ -664,6 +665,20 @@ Deno.serve(async (req) => {
       .filter((m) => (m.rol === "user" || m.rol === "assistant") && typeof m.contenido === "string")
       .map((m) => ({ role: m.rol as "user" | "assistant", content: taparSecretos(m.contenido.slice(0, 3000)).texto }));
     while (hist.length && hist[0].role !== "user") hist.shift();
+    // El historial del invitado lo manda su navegador (puede ser falso): también pasa por el escudo antes de la IA.
+    const histTxt = hist.map((m) => String(m.content));
+    if (histTxt.some((t) => pareceEnlace(t))) {
+      const SEP = "\n@@ELIO-HISTORIAL@@\n";
+      const escH = await escudoRevisar(histTxt.join(SEP), { producto: "elio", quien: quienEsc, clave: Deno.env.get("ESCUDO_CLAVE") });
+      if (escH.nivel === "peligroso" || escH.nivel === "pausado") {
+        await evento(null, "invitado", "ENLACE_BLOQUEADO", undefined, `historial|${escH.motivos[0] ?? escH.nivel}|${escH.dominios.join(",")}`);
+        return json(c, 400, { mensaje: escH.respuesta || "Por seguridad no abro ese enlace.", codigo: "enlace" });
+      }
+      const partes = String(escH.texto_seguro ?? "").split(SEP);
+      hist.forEach((m, i) => {
+        m.content = partes.length === hist.length ? partes[i] : histTxt[i].replace(ENLACE_LOCAL, "[enlace no verificado]");
+      });
+    }
     const mensajes: Msg[] = [...hist, { role: "user", content: texto }];
     const extra = `Hoy es ${fecha} (hora de Perú). La persona todavía no tiene cuenta (invitado).` + avisoRecomendados(yaRecomendados(hist)) + (crisis ? AYUDA_CRISIS : "");
     // Límite técnico: 1 respuesta a la vez y 10 por minuto por invitado (no es el cupo de 4 preguntas)
