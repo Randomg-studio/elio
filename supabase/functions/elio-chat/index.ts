@@ -89,6 +89,8 @@ const URL_ESCUDO = "https://owtweebqlmoarbsvtiau.supabase.co/functions/v1/escudo
 // También una IP suelta (192.168.1.5/app) y dominios con letras de otros alfabetos (yаpe.com con «а» cirílica).
 const PARECE_ENLACE = /(?:[a-z][a-z0-9+.-]{1,9}:\/\/|www\d?\.|[^\s.。．｡][.。．｡][a-z]{2,}(?:[\/?#]|\b)|\d{1,3}(?:\.\d{1,3}){3})/i;
 const ENLACE_LOCAL = /(?:[a-z][a-z0-9+.-]{1,9}:\/\/|www\d?\.)[^\s<>"'`(){}\[\]]+|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\/[^\s<>"'`(){}\[\]]*/gi;
+// Respaldo (guardián 30-nov): sin escudo, también se tapan dominios sueltos como «estafa.top/x» o «yape。com», no solo http:// y www.
+const ENLACE_AMPLIO = /(?<![^\s<>"'`(){}\[\]])[^\s<>"'`(){}\[\]@]+[.。．｡][a-z]{2,24}(?:[\/?#:][^\s<>"'`(){}\[\]]*)?(?=$|[\s<>"'`(){}\[\],;:!?.])/gi;
 const cache = new Map<string, { v: Veredicto; hasta: number }>();
 
 function pareceEnlace(texto: string): boolean {
@@ -127,7 +129,7 @@ async function escudoRevisar(texto: string, o: OpcionesEscudo): Promise<Veredict
       nivel: "sospechoso",
       motivos: ["escudo no disponible"],
       dominios: [],
-      texto_seguro: t.replace(ENLACE_LOCAL, "[enlace no verificado]"),
+      texto_seguro: t.replace(ENLACE_LOCAL, "[enlace no verificado]").replace(ENLACE_AMPLIO, "[enlace no verificado]"),
       respuesta: null,
       pausar: false,
       pausado_hasta: null,
@@ -631,7 +633,18 @@ Deno.serve(async (req) => {
   // Invitados: la pausa va por conexión (IP y día), sin el navegador, para que cambiar de navegador no la esquive.
   const ipEsc = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "sin-ip";
   const quienEsc = user?.id ?? "inv:" + await sha256(`${SAL}|${ipEsc}|${hoy}`);
+  // Tope antes del escudo (guardián 30-nov): nadie puede usar a Elio para consultar el escudo sin freno.
+  const topeEscudo = async () => {
+    const { data: solEsc, error: errEsc } = await admin.rpc("elio_abrir_solicitud", { k: "esc:" + quienEsc, max_simultaneas: 3, max_minuto: user ? 30 : 10 });
+    if (errEsc) return false;
+    await admin.rpc("elio_cerrar_solicitud", { s: solEsc });
+    return true;
+  };
   if (texto && pareceEnlace(texto)) {
+    if (!(await topeEscudo())) {
+      await evento(user?.id ?? null, user ? "chat" : "invitado", "RATE_LIMIT");
+      return json(c, 429, { mensaje: MSG.RATE_LIMIT, codigo: "rafaga" });
+    }
     const esc = await escudoRevisar(texto, { producto: "elio", quien: quienEsc, clave: Deno.env.get("ESCUDO_CLAVE") });
     if (esc.nivel === "peligroso" || esc.nivel === "pausado") {
       await evento(user?.id ?? null, user ? "chat" : "invitado", "ENLACE_BLOQUEADO", undefined, `${esc.motivos[0] ?? esc.nivel}|${esc.dominios.join(",")}`);
@@ -666,9 +679,13 @@ Deno.serve(async (req) => {
       .map((m) => ({ role: m.rol as "user" | "assistant", content: taparSecretos(m.contenido.slice(0, 3000)).texto }));
     while (hist.length && hist[0].role !== "user") hist.shift();
     // El historial del invitado lo manda su navegador (puede ser falso): también pasa por el escudo antes de la IA.
-    const histTxt = hist.map((m) => String(m.content));
+    const SEP = "\n@@ELIO-HISTORIAL@@\n";
+    const histTxt = hist.map((m) => String(m.content).replaceAll("@@ELIO-HISTORIAL@@", ""));   // nadie puede meter el separador
     if (histTxt.some((t) => pareceEnlace(t))) {
-      const SEP = "\n@@ELIO-HISTORIAL@@\n";
+      if (!(await topeEscudo())) {
+        await evento(null, "invitado", "RATE_LIMIT");
+        return json(c, 429, { mensaje: MSG.RATE_LIMIT, codigo: "rafaga" });
+      }
       const escH = await escudoRevisar(histTxt.join(SEP), { producto: "elio", quien: quienEsc, clave: Deno.env.get("ESCUDO_CLAVE") });
       if (escH.nivel === "peligroso" || escH.nivel === "pausado") {
         await evento(null, "invitado", "ENLACE_BLOQUEADO", undefined, `historial|${escH.motivos[0] ?? escH.nivel}|${escH.dominios.join(",")}`);
@@ -676,7 +693,7 @@ Deno.serve(async (req) => {
       }
       const partes = String(escH.texto_seguro ?? "").split(SEP);
       hist.forEach((m, i) => {
-        m.content = partes.length === hist.length ? partes[i] : histTxt[i].replace(ENLACE_LOCAL, "[enlace no verificado]");
+        m.content = partes.length === hist.length ? partes[i] : histTxt[i].replace(ENLACE_LOCAL, "[enlace no verificado]").replace(ENLACE_AMPLIO, "[enlace no verificado]");
       });
     }
     const mensajes: Msg[] = [...hist, { role: "user", content: texto }];

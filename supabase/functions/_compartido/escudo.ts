@@ -33,6 +33,8 @@ const URL_ESCUDO = "https://owtweebqlmoarbsvtiau.supabase.co/functions/v1/escudo
 // También una IP suelta (192.168.1.5/app) y dominios con letras de otros alfabetos (yаpe.com con «а» cirílica).
 const PARECE_ENLACE = /(?:[a-z][a-z0-9+.-]{1,9}:\/\/|www\d?\.|[^\s.。．｡][.。．｡][a-z]{2,}(?:[\/?#]|\b)|\d{1,3}(?:\.\d{1,3}){3})/i;
 const ENLACE_LOCAL = /(?:[a-z][a-z0-9+.-]{1,9}:\/\/|www\d?\.)[^\s<>"'`(){}\[\]]+|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\/[^\s<>"'`(){}\[\]]*/gi;
+// Respaldo (guardián 30-nov): sin escudo, también se tapan dominios sueltos como «estafa.top/x» o «yape。com», no solo http:// y www.
+const ENLACE_AMPLIO = /(?<![^\s<>"'`(){}\[\]])[^\s<>"'`(){}\[\]@]+[.。．｡][a-z]{2,24}(?:[\/?#:][^\s<>"'`(){}\[\]]*)?(?=$|[\s<>"'`(){}\[\],;:!?.])/gi;
 const cache = new Map<string, { v: Veredicto; hasta: number }>();
 
 export function pareceEnlace(texto: string): boolean {
@@ -71,7 +73,7 @@ export async function escudoRevisar(texto: string, o: OpcionesEscudo): Promise<V
       nivel: "sospechoso",
       motivos: ["escudo no disponible"],
       dominios: [],
-      texto_seguro: t.replace(ENLACE_LOCAL, "[enlace no verificado]"),
+      texto_seguro: t.replace(ENLACE_LOCAL, "[enlace no verificado]").replace(ENLACE_AMPLIO, "[enlace no verificado]"),
       respuesta: null,
       pausar: false,
       pausado_hasta: null,
