@@ -64,6 +64,78 @@ const MSG = {
 async function evento(usuario: string | null, flujo: string, codigo: string, motor?: string, detalle?: string) {
   try { await admin.from("eventos_seguridad").insert({ usuario, flujo, codigo, motor: motor ?? null, detalle: detalle?.slice(0, 80) ?? null }); } catch (_) { /* el registro nunca corta el chat */ }
 }
+// ===== Escudo de enlaces R-219 (copia de supabase/functions/_compartido/escudo.ts; reglas y lista en Logrin) =====
+type NivelEscudo = "limpio" | "sospechoso" | "peligroso" | "pausado";
+type Veredicto = {
+  nivel: NivelEscudo;
+  motivos: string[];
+  dominios: string[];
+  texto_seguro: string | null;
+  respuesta: string | null;
+  pausar: boolean;
+  pausado_hasta: string | null;
+};
+type OpcionesEscudo = {
+  producto: "elio" | "normago" | "creago" | "kivo-web" | "kivo-whatsapp";
+  quien?: string | null;
+  clave: string | undefined;
+  url?: string;
+  timeoutMs?: number;
+  fetchFn?: typeof fetch;
+};
+
+const URL_ESCUDO = "https://owtweebqlmoarbsvtiau.supabase.co/functions/v1/escudo-enlaces";
+// Algo con pinta de enlace: esquema, www., o palabra.palabra seguida de extensión de 2+ letras.
+// También una IP suelta (192.168.1.5/app) y dominios con letras de otros alfabetos (yаpe.com con «а» cirílica).
+const PARECE_ENLACE = /(?:[a-z][a-z0-9+.-]{1,9}:\/\/|www\d?\.|[^\s.。．｡][.。．｡][a-z]{2,}(?:[\/?#]|\b)|\d{1,3}(?:\.\d{1,3}){3})/i;
+const ENLACE_LOCAL = /(?:[a-z][a-z0-9+.-]{1,9}:\/\/|www\d?\.)[^\s<>"'`(){}\[\]]+|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\/[^\s<>"'`(){}\[\]]*/gi;
+const cache = new Map<string, { v: Veredicto; hasta: number }>();
+
+function pareceEnlace(texto: string): boolean {
+  return PARECE_ENLACE.test(String(texto ?? ""));
+}
+
+async function escudoRevisar(texto: string, o: OpcionesEscudo): Promise<Veredicto> {
+  const t = String(texto ?? "");
+  if (!pareceEnlace(t)) {
+    return { nivel: "limpio", motivos: [], dominios: [], texto_seguro: t, respuesta: null, pausar: false, pausado_hasta: null };
+  }
+  const clave = `${o.producto}|${o.quien ?? ""}|${t}`;
+  const hit = cache.get(clave);
+  if (hit && hit.hasta > Date.now()) return hit.v;
+
+  const ctrl = new AbortController();
+  const reloj = setTimeout(() => ctrl.abort(), o.timeoutMs ?? 1500);
+  try {
+    if (!o.clave) throw new Error("sin clave");
+    const r = await (o.fetchFn ?? fetch)(o.url ?? URL_ESCUDO, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-escudo-clave": o.clave },
+      body: JSON.stringify({ texto: t, producto: o.producto, quien: o.quien ?? null }),
+      signal: ctrl.signal,
+    });
+    if (!r.ok) throw new Error(`escudo ${r.status}`);
+    const v = (await r.json()) as Veredicto;
+    if (v.nivel === "limpio" || v.nivel === "sospechoso") {
+      cache.set(clave, { v, hasta: Date.now() + 5 * 60_000 });
+      if (cache.size > 500) cache.delete(cache.keys().next().value as string);
+    }
+    return v;
+  } catch (_) {
+    // Modo seguro: sin escudo, ningún enlace se abre ni se procesa, pero la persona igual recibe respuesta.
+    return {
+      nivel: "sospechoso",
+      motivos: ["escudo no disponible"],
+      dominios: [],
+      texto_seguro: t.replace(ENLACE_LOCAL, "[enlace no verificado]"),
+      respuesta: null,
+      pausar: false,
+      pausado_hasta: null,
+    };
+  } finally {
+    clearTimeout(reloj);
+  }
+}
 // Revisión de la salida (manual 14.3): canario o secretos en la respuesta → se tapa antes de guardar y se repinta en la web.
 // Confidencialidad (regla del dueño): si la salida trae trozos de la instrucción interna, se reemplaza entera;
 // si se atribuye a un proveedor o modelo («soy Claude», «funciono con Gemini»), se cambia esa frase.
@@ -542,7 +614,7 @@ Deno.serve(async (req) => {
   let cuerpo: { conversacion?: string; texto?: string; nivel?: string; motor?: string; invitado?: boolean; historial?: { rol: string; contenido: string }[]; adjunto?: { tipo: string; nombre: string; datos: string }; documento?: string; proyecto?: string; buscar?: boolean };
   try { cuerpo = await req.json(); } catch { return json(c, 400, { mensaje: "Pedido inválido." }); }
   const guardia = taparSecretos(String(cuerpo.texto ?? "").trim());   // se tapa ANTES de la IA y de guardar
-  const texto = guardia.texto;
+  let texto = guardia.texto;
   const crisis = CRISIS.test(texto);
   if (!texto && !cuerpo.adjunto && !cuerpo.documento) return json(c, 400, { mensaje: "Escribe un mensaje." });
   if (texto.length > 12000) return json(c, 400, { mensaje: "Tu mensaje es muy largo (máximo 12.000 caracteres)." });
@@ -554,6 +626,18 @@ Deno.serve(async (req) => {
   const { data: gasto } = await admin.from("gasto_dia").select("libre_usd,total_usd").eq("dia", hoy).maybeSingle();
   if (gasto && Number(gasto.total_usd) >= TOPE_TOTAL)
     return json(c, 503, { mensaje: "Elio está con mucha demanda en este momento. Inténtalo en unas horas." });
+
+  // Escudo de enlaces (R-219): ANTES de la IA, del cupo y de guardar. Lo peligroso no llega a la IA ni queda guardado.
+  if (texto && pareceEnlace(texto)) {
+    const ipEsc = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "sin-ip";
+    const quienEsc = user?.id ?? "inv:" + await sha256(`${SAL}|${ipEsc}|${req.headers.get("user-agent") ?? ""}|${hoy}`);
+    const esc = await escudoRevisar(texto, { producto: "elio", quien: quienEsc, clave: Deno.env.get("ESCUDO_CLAVE") });
+    if (esc.nivel === "peligroso" || esc.nivel === "pausado") {
+      await evento(user?.id ?? null, user ? "chat" : "invitado", "ENLACE_BLOQUEADO", undefined, `${esc.motivos[0] ?? esc.nivel}|${esc.dominios.join(",")}`);
+      return json(c, 400, { mensaje: esc.respuesta || "Por seguridad no abro ese enlace.", codigo: "enlace" });
+    }
+    texto = esc.texto_seguro ?? texto;
+  }
 
   const enc = new TextEncoder();
   const fecha = new Date().toLocaleDateString("es-PE", { timeZone: "America/Lima", dateStyle: "full" });
