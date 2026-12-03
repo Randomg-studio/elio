@@ -115,6 +115,8 @@ async function escudoRevisar(texto: string, o: OpcionesEscudo): Promise<Veredict
 }
 
 type Plan = "libre" | "impulso" | "ultra";
+// Nombres que ve la persona (los ids de los planes no cambian). Para renombrar un plan, se cambia solo aquí.
+const NOMBRE_PLAN: Record<Plan, string> = { libre: "Libre", impulso: "Plus", ultra: "Ultra" };
 const CREDITO_USD = 0.0025;
 const MINIMO: Record<Plan, number> = { libre: 0, impulso: 8, ultra: 20 };
 const RESERVA: Record<Plan, number> = { libre: 0, impulso: 12, ultra: 40 };   // créditos apartados al empezar; luego se cobra lo real
@@ -226,7 +228,7 @@ Deno.serve(async (req) => {
 
   const { data: planDb } = await admin.rpc("elio_plan", { u: user.id });
   const plan: Plan = (planDb as Plan) ?? "libre";
-  if (plan === "libre") return json(c, 403, { mensaje: "«Lleva tu idea a debate» es parte de Impulso (2 debates por semana) y Ultra (5 por semana).", codigo: "cupo", mejora: true });
+  if (plan === "libre") return json(c, 403, { mensaje: `«Lleva tu idea a debate» es parte de ${NOMBRE_PLAN.impulso} (2 debates por semana) y ${NOMBRE_PLAN.ultra} (5 por semana).`, codigo: "cupo", mejora: true });
   const nivel = NIVELES[String(cuerpo.nivel ?? "")] ? String(cuerpo.nivel) : "general";
   const abogado = plan === "ultra" ? SONNET : HAIKU;
   const motor = plan === "ultra" ? "orbita" : "pulso";

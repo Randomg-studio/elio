@@ -4,8 +4,9 @@
 // Tarea 2: REVISAR DATOS (Excel/CSV). El archivo se cuenta en el navegador; aquí solo llegan conteos y nombres de columnas.
 // Tarea 1: CREAR PRESENTACIÓN. La web muestra antes el plan y el MÁXIMO de créditos; la persona aprueba.
 // Elio arma el esquema (diapositivas con viñetas y notas para el expositor); el .pptx se arma en el navegador.
-// Nunca cobra más que el máximo mostrado. Cupo semanal: Impulso 3 · Ultra 10 (Libre no).
-// Secretos (los pone el dueño): ANTHROPIC_API_KEY, OPENAI_API_KEY (imágenes; sin ella dice «muy pronto»). Opcionales: TOPE_TOTAL_USD (15), ORIGENES, MODELO_IMAGEN.
+// Nunca cobra más que el máximo mostrado. Cupo semanal: Impulso (se muestra «Plus») 3 · Ultra 10 (Libre no).
+// Imágenes (SQL 43): «Básica» la crea el servicio de Google (GEMINI_API_KEY); «Pro» y «Pro alta» (solo Ultra) el otro servicio (OPENAI_API_KEY, opcional).
+// Secretos (los pone el dueño): ANTHROPIC_API_KEY, GEMINI_API_KEY (imagen Básica), OPENAI_API_KEY (imagen Pro; sin ella no se ofrece). Opcionales: TOPE_TOTAL_USD (15), ORIGENES, MODELO_IMAGEN, MODELO_IMAGEN_BASICA.
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -43,6 +44,8 @@ const AUTOR_IA = /[^.\n]*\b(soy|estoy (?:basad[oa]|construid[oa]|hech[oa]|entren
 const limpiar = (t: string) => taparSecretos(String(t ?? "")).texto.replace(AUTOR_IA, "").trim();
 
 type Plan = "libre" | "impulso" | "ultra";
+// Nombres que ve la persona (los ids de los planes no cambian). Para renombrar un plan, se cambia solo aquí.
+const NOMBRE_PLAN: Record<Plan, string> = { libre: "Libre", impulso: "Plus", ultra: "Ultra" };
 const CREDITO_USD = 0.0025;
 const SONNET = { model: "claude-sonnet-5-5", pin: 2, pout: 10 };
 const MINIMO = 8;
@@ -263,7 +266,7 @@ Deno.serve(async (req) => {
   if (gasto && Number(gasto.total_usd) >= TOPE_TOTAL) return json(c, 503, { mensaje: "Elio está con mucha demanda en este momento. Inténtalo en unas horas." });
   const { data: planDb } = await admin.rpc("elio_plan", { u: user.id });
   const plan: Plan = (planDb as Plan) ?? "libre";
-  if (plan === "libre") return json(c, 403, { mensaje: "El modo agente (crear presentaciones) es parte de Impulso (3 por semana) y Ultra (10 por semana).", codigo: "cupo", mejora: true });
+  if (plan === "libre") return json(c, 403, { mensaje: `El modo agente (crear presentaciones) es parte de ${NOMBRE_PLAN.impulso} (3 por semana) y ${NOMBRE_PLAN.ultra} (10 por semana).`, codigo: "cupo", mejora: true });
 
   const entrada = { tema, publico, n, con_base: base.length > 0 };
   const { data: reserva, error: errRes } = await admin.rpc("elio_reservar_agente", { u: user.id, t: "presentacion", titulo: tema, entrada, m: "orbita", cr: maximo });
@@ -327,7 +330,7 @@ async function revisarDatos(c: Record<string, string>, usuario: string, b: { arc
   if (gasto && Number(gasto.total_usd) >= TOPE_TOTAL) return json(c, 503, { mensaje: "Elio está con mucha demanda en este momento. Inténtalo en unas horas." });
   const { data: planDb } = await admin.rpc("elio_plan", { u: usuario });
   const plan: Plan = (planDb as Plan) ?? "libre";
-  if (plan !== "ultra") return json(c, 403, { mensaje: "Revisar datos de un Excel es parte de Ultra (10 por semana).", codigo: "cupo", mejora: true });
+  if (plan !== "ultra") return json(c, 403, { mensaje: `Revisar datos de un Excel es parte de ${NOMBRE_PLAN.ultra} (10 por semana).`, codigo: "cupo", mejora: true });
 
   const { data: reserva, error: errRes } = await admin.rpc("elio_reservar_agente", { u: usuario, t: "datos", titulo: resumen.archivo, entrada: resumen, m: "orbita", cr: MAX_DATOS });
   if (errRes) {
@@ -403,7 +406,7 @@ async function investigar(c: Record<string, string>, usuario: string, b: { pregu
   if (gasto && Number(gasto.total_usd) >= TOPE_TOTAL) return json(c, 503, { mensaje: "Elio está con mucha demanda en este momento. Inténtalo en unas horas." });
   const { data: planDb } = await admin.rpc("elio_plan", { u: usuario });
   const plan: Plan = (planDb as Plan) ?? "libre";
-  if (plan !== "ultra") return json(c, 403, { mensaje: "Investigar en la web con fuentes es parte de Ultra (10 por semana).", codigo: "cupo", mejora: true });
+  if (plan !== "ultra") return json(c, 403, { mensaje: `Investigar en la web con fuentes es parte de ${NOMBRE_PLAN.ultra} (10 por semana).`, codigo: "cupo", mejora: true });
 
   const entrada = { pregunta, profundidad: prof };
   const { data: reserva, error: errRes } = await admin.rpc("elio_reservar_agente", { u: usuario, t: "investigacion", titulo: pregunta.slice(0, 200), entrada, m: "orbita", cr: max });
@@ -503,7 +506,9 @@ async function investigar(c: Record<string, string>, usuario: string, b: { pregu
 // ---------- Tarea 4: crear imágenes (SQL 42). Cupos y créditos en la base; el filtro corre ANTES de gastar. ----------
 const HAIKU = { model: "claude-haiku-5-5", pin: 0.1, pout: 0.5 };
 const costoHaiku = (u: { input_tokens?: number | null; output_tokens?: number | null }) => ((u.input_tokens ?? 0) * HAIKU.pin + (u.output_tokens ?? 0) * HAIKU.pout) / 1_000_000;
-const PRECIO_IMAGEN: Record<string, number> = { low: 0.006, medium: 0.053, high: 0.211 };   // USD por imagen 1024x1024
+const PRECIO_IMAGEN: Record<string, number> = { basica: 0.034, pro: 0.053, pro_alta: 0.211 };   // USD por imagen 1024x1024 (Básica: Google; Pro: calidad media; Pro alta: calidad alta)
+const CALIDAD_PROVEEDOR_PRO: Record<string, string> = { pro: "medium", pro_alta: "high" };
+const NOMBRE_CALIDAD: Record<string, string> = { basica: "Imagen Básica", pro: "Imagen Pro", pro_alta: "Imagen Pro alta" };
 const MSG_IMAGEN: Record<string, string> = {
   persona_real: "No puedo crear imágenes de personas reales ni con nombre propio. Describe a una persona inventada o una escena sin rostros reconocibles.",
   menor: "No creo imágenes de menores de edad. Prueba con otra idea, por ejemplo una escena sin personas.",
@@ -536,17 +541,52 @@ const fechaLima = (iso: string | undefined, dia = false) => {
     : "el " + f.toLocaleString("es-PE", { timeZone: "America/Lima", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 };
 
+// Imagen Básica con Google (documentación oficial, leída el 2-dic-2026). Devuelve la imagen, o «bloqueo» / «muy_pronto» (el nivel gratis de Google no crea imágenes).
+async function generarGoogle(clave: string, descripcion: string): Promise<{ ok: true; b64: string; mime: string } | { ok: false; motivo: "bloqueo" | "muy_pronto" }> {
+  const modelo = Deno.env.get("MODELO_IMAGEN_BASICA") ?? "gemini-nano-banana-2.1";
+  const ctrl = new AbortController();
+  const reloj = setTimeout(() => ctrl.abort(), 120_000);
+  let r: Response;
+  try {
+    r = await fetch(`https://generativelanguage.googleapis.com/v1/models/${encodeURIComponent(modelo)}:generateContent`, {
+      method: "POST", signal: ctrl.signal,
+      headers: { "x-goog-api-key": clave, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: descripcion }] }],
+        generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "1:1", imageSize: "1K" } },
+      }),
+    });
+  } finally { clearTimeout(reloj); }
+  if (!r.ok) {
+    const cuerpoErr = (await r.text().catch(() => "")).slice(0, 600);
+    console.error("elio-agente imagen basica", r.status, cuerpoErr.replace(/AIza[A-Za-z0-9_-]+/g, "[clave]"));
+    if (r.status >= 400 && r.status < 500) return { ok: false, motivo: /safety|blocked|prohibited/i.test(cuerpoErr) ? "bloqueo" : "muy_pronto" };
+    throw new Error(`proveedor ${r.status}`);
+  }
+  const d = await r.json() as { promptFeedback?: { blockReason?: string }; candidates?: { finishReason?: string; content?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] } }[] };
+  const cand = d.candidates?.[0];
+  const parte = cand?.content?.parts?.find((p) => p.inlineData?.data);
+  if (d.promptFeedback?.blockReason || (cand?.finishReason && cand.finishReason !== "STOP") || !parte?.inlineData?.data) return { ok: false, motivo: "bloqueo" };
+  const mime = parte.inlineData.mimeType ?? "image/png";
+  if (!["image/png", "image/jpeg", "image/webp"].includes(mime)) throw new Error("tipo de imagen no esperado");
+  return { ok: true, b64: parte.inlineData.data, mime };
+}
+
 async function crearImagen(c: Record<string, string>, usuario: string, b: { prompt?: string; calidad?: string }) {
   const prompt = limpio(b.prompt, 1000);
   if ((prompt.match(/\p{L}/gu) ?? []).length < 4) return json(c, 400, { mensaje: "Cuéntame qué imagen quieres crear (al menos unas palabras)." });
   if (CRISIS.test(prompt)) return json(c, 400, { mensaje: "Parece que estás pasando por un momento difícil. Habla ya con alguien de confianza o llama gratis a la Línea 113, opción 5 (salud mental, 24 horas). En una emergencia: 106 (SAMU) o 105 (Policía)." });
-  const claveImg = Deno.env.get("OPENAI_API_KEY");
-  if (!claveImg) return json(c, 503, { mensaje: "Crear imágenes llega muy pronto.", codigo: "muy_pronto" });
+  const claveImg = Deno.env.get("OPENAI_API_KEY");      // imagen Pro (opcional, solo Ultra)
+  const claveGoogle = Deno.env.get("GEMINI_API_KEY");   // imagen Básica
+  if (!claveImg && !claveGoogle) return json(c, 503, { mensaje: "Crear imágenes llega muy pronto.", codigo: "muy_pronto" });
   const { data: gasto } = await admin.from("gasto_dia").select("total_usd").eq("dia", hoyLima()).maybeSingle();
   if (gasto && Number(gasto.total_usd) >= TOPE_TOTAL) return json(c, 503, { mensaje: "Elio está con mucha demanda en este momento. Inténtalo en unas horas." });
   const { data: planDb } = await admin.rpc("elio_plan", { u: usuario });
   const plan: Plan = (planDb as Plan) ?? "libre";
-  const calidad = plan === "libre" ? "low" : plan === "ultra" && b.calidad === "high" ? "high" : "medium";
+  // Básica para todos; Pro y Pro alta solo en Ultra y solo si existe el servicio Pro (si no, Ultra usa Básica)
+  const pedida = b.calidad === "pro_alta" || b.calidad === "high" ? "pro_alta" : b.calidad === "pro" || b.calidad === "medium" ? "pro" : "basica";
+  const calidad = plan === "ultra" && claveImg ? pedida : "basica";
+  if (calidad === "basica" && !claveGoogle) return json(c, 503, { mensaje: "Crear imágenes llega muy pronto.", codigo: "muy_pronto" });
 
   // 1) Filtro propio, antes de gastar
   const plano = prompt.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -586,7 +626,7 @@ async function crearImagen(c: Record<string, string>, usuario: string, b: { prom
     const [tipo, dato] = String(errRes.message).split("|");
     const fecha = fechaLima(dato);
     const msg = tipo.includes("CUPO_DIA") ? `Ya usaste tus imágenes de hoy. Se renuevan ${fechaLima(dato, true)}.`
-      : tipo.includes("ALTA") ? `Ya usaste tus imágenes en calidad alta de esta semana. Se renuevan ${fecha}. Puedes crear una en calidad normal.`
+      : tipo.includes("ALTA") ? `Ya usaste tus imágenes Pro alta de esta semana. Se renuevan ${fecha}. Puedes crear una Imagen Pro o Básica.`
       : tipo.includes("CUPO") ? `Ya usaste tus imágenes de esta semana. Se renuevan ${fecha}.`
       : tipo.includes("OCUPADO") ? "Ya estoy trabajando en otra tarea. Espera a que termine."
       : tipo.includes("VENTANA") ? `Te faltan créditos para esta imagen. Se renuevan ${dato ? fecha : "pronto"}.`
@@ -600,6 +640,20 @@ async function crearImagen(c: Record<string, string>, usuario: string, b: { prom
   // 4) Generación (120 s como máximo)
   let cerrada = false;
   try {
+    let b64 = "", mime = "image/png";
+    if (calidad === "basica") {
+      const g = await generarGoogle(claveGoogle!, descripcion);
+      if (g.ok === false) {
+        await admin.from("tareas_agente").update({ estado: "fallo" }).eq("id", tareaId);
+        await admin.rpc("elio_cobrar_consumo", { c: consumoId, costo, creditos: 0 });
+        if (costo > 0) await admin.rpc("elio_sumar_uso", { u: usuario, nivel: "costo", costo, es_libre: plan === "libre" });
+        cerrada = true;
+        return g.motivo === "muy_pronto"
+          ? json(c, 503, { mensaje: "Crear imágenes llega muy pronto.", codigo: "muy_pronto" })
+          : json(c, 400, { mensaje: "Esa imagen no se pudo crear porque no cumple las reglas de contenido. No se cobró y no cuenta en tu cupo. Prueba con otra idea.", codigo: "filtro" });
+      }
+      b64 = g.b64; mime = g.mime;
+    } else {
     const ctrl = new AbortController();
     const reloj = setTimeout(() => ctrl.abort(), 120_000);
     let r: Response;
@@ -607,7 +661,7 @@ async function crearImagen(c: Record<string, string>, usuario: string, b: { prom
       r = await fetch("https://api.openai.com/v1/images/generations", {
         method: "POST", signal: ctrl.signal,
         headers: { "Content-Type": "application/json", "Authorization": `Bearer ${claveImg}` },
-        body: JSON.stringify({ model: Deno.env.get("MODELO_IMAGEN") ?? "gpt-image-2", prompt: descripcion, size: "1024x1024", quality: calidad, n: 1, moderation: "auto" }),
+        body: JSON.stringify({ model: Deno.env.get("MODELO_IMAGEN") ?? "gpt-image-2", prompt: descripcion, size: "1024x1024", quality: CALIDAD_PROVEEDOR_PRO[calidad], n: 1, moderation: "auto" }),
       });
     } finally { clearTimeout(reloj); }
     if (!r.ok) {
@@ -623,12 +677,14 @@ async function crearImagen(c: Record<string, string>, usuario: string, b: { prom
       throw new Error(`proveedor ${r.status}`);
     }
     const dato = await r.json() as { data?: { b64_json?: string }[] };
-    const b64 = dato.data?.[0]?.b64_json;
+    b64 = dato.data?.[0]?.b64_json ?? "";
+    }
     if (!b64) throw new Error("sin imagen");
     costo += PRECIO_IMAGEN[calidad] ?? 0.053;
     const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
-    const ruta = `${usuario}/${tareaId}.png`;
-    const { error: eSub } = await admin.storage.from("imagenes").upload(ruta, bytes, { contentType: "image/png", upsert: true });
+    const ext = mime === "image/jpeg" ? "jpg" : mime === "image/webp" ? "webp" : "png";
+    const ruta = `${usuario}/${tareaId}.${ext}`;
+    const { error: eSub } = await admin.storage.from("imagenes").upload(ruta, bytes, { contentType: mime, upsert: true });
     if (eSub) throw new Error("guardar: " + eSub.message);
 
     // 5) Guardar y cobrar (créditos fijos de la calidad; el costo real incluye la imagen y las dos revisiones)
@@ -640,7 +696,7 @@ async function crearImagen(c: Record<string, string>, usuario: string, b: { prom
     const { data: firmado } = await admin.storage.from("imagenes").createSignedUrl(ruta, 3600);
     const { data: cred } = await admin.rpc("elio_creditos", { u: usuario });
     const { data: cupo } = await admin.rpc("elio_cupo_imagen", { u: usuario });
-    return json(c, 200, { ok: true, id: tareaId, url: firmado?.signedUrl ?? null, calidad, creditos, estado: cred, imagenes: cupo });
+    return json(c, 200, { ok: true, id: tareaId, url: firmado?.signedUrl ?? null, calidad, nombre_calidad: NOMBRE_CALIDAD[calidad], creditos, estado: cred, imagenes: { ...(cupo ?? {}), pro_disponible: !!claveImg } });
   } catch (e) {
     console.error("elio-agente imagen", e instanceof Anthropic.APIError ? `${e.status} ${e.message}` : e);
     admin.rpc("elio_metrica", { p_plan: plan, p_motor: "orbita", p_tipo: "error", p_clave: "agente_imagen" }).then(() => {}, () => {});
