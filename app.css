@@ -193,7 +193,8 @@ body.es-invitado .acceso-botones{display:flex}
 .modal-caja h2{font-size:24px;margin-bottom:12px}
 .modal-caja h3{margin:6px 0}
 .cerrar{position:absolute;right:14px;top:14px}
-.tarjetas{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:14px 0}
+.tarjetas{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:14px 0}
+@media (max-width:1100px){.tarjetas{grid-template-columns:repeat(2,1fr)}}
 .tarjeta{position:relative;border:1px solid var(--linea);background:rgba(255,255,255,.03);border-radius:20px;padding:20px;display:flex;flex-direction:column}
 .tarjeta.destacada{border:2px solid var(--cian);box-shadow:0 12px 36px rgba(0,198,235,.2)}
 .tarjeta h3{font-size:20px}
