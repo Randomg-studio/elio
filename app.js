@@ -12,8 +12,10 @@ const IMAGENES_ON = !!CFG.IMAGENES;
 const DEMO = !CFG.SUPABASE_URL && location.hostname === 'localhost' && location.search.includes('demo');
 const VOLVER = location.hostname === 'localhost' ? location.origin + '/' : CFG.SITIO;
 const PRECIOS = { impulso: 56.99, ultra: 159.99 };   // con IGV incluido
-const NOMBRE_PLAN = { libre: 'Libre', impulso: 'Impulso', ultra: 'Ultra' };
-const MOTORES = { chispa: ['⚡ Chispa', 1], pulso: ['💡 Pulso', 2], orbita: ['🪐 Órbita', 10], cumbre: ['🏔️ Cumbre', 25] };
+// Nombres que ve la persona (los ids libre/impulso/ultra y chispa/pulso/orbita/cumbre NO cambian). Para renombrar, se cambia solo aquí.
+const NOMBRE_PLAN = { libre: 'Libre', impulso: 'Plus', ultra: 'Ultra' };
+const MOTORES = { auto: ['✨ Automático', 1], chispa: ['⚡ Básico 1.1', 1], pulso: ['💡 Intermedio 2.1', 2], orbita: ['🪐 Pro 3.1', 10], cumbre: ['🏔️ Ultra Pro 4.1', 25] };
+const NOMBRE_NIVEL = { chispa: 'Básico 1.1', pulso: 'Intermedio 2.1', orbita: 'Pro 3.1', cumbre: 'Ultra Pro 4.1' };
 const MOTORES_PLAN = { invitado: ['chispa'], libre: ['chispa'], impulso: ['chispa', 'pulso', 'orbita'], ultra: ['chispa', 'pulso', 'orbita', 'cumbre'] };
 // Motores que puede usar ahora (Libre: Órbita mientras le quede probadita)
 const permitidosAhora = () => {
@@ -45,7 +47,7 @@ const almacen = (() => {
   };
 })();
 const sb = CFG.SUPABASE_URL ? createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, { auth: { storage: almacen } }) : null;
-const E = { invitado: false, historialInv: [], restantes: 4, sesion: null, estado: null, chats: [], conv: null, motor: 'chispa', cred: null, adjunto: null, enviando: false };
+const E = { invitado: false, historialInv: [], restantes: 4, sesion: null, estado: null, chats: [], conv: null, motor: 'auto', cred: null, adjunto: null, enviando: false };
 
 // ---------- Acceso ----------
 let modo = 'entrar';
@@ -54,7 +56,7 @@ function modoAcceso(m) {
   $('#acceso').classList.toggle('registro', m === 'registro');
   $('#acceso').classList.toggle('olvido', m === 'olvido');
   $('#acceso-titulo').textContent = { entrar: 'Bienvenido a Elio', registro: 'Crea tu cuenta gratis', olvido: 'Recupera tu contraseña' }[m];
-  $('#acceso-sub').textContent = { entrar: 'Inicia sesión para continuar', registro: '10 créditos cada 5 horas, 3 mensajes con Órbita a la semana y tu historial', olvido: 'Te enviaremos un enlace a tu correo' }[m];
+  $('#acceso-sub').textContent = { entrar: 'Inicia sesión para continuar', registro: '10 créditos cada 5 horas, 3 mensajes con Pro 3.1 a la semana y tu historial', olvido: 'Te enviaremos un enlace a tu correo' }[m];
   $('#acceso-btn span').textContent = { entrar: 'Iniciar sesión', registro: 'Crear mi cuenta', olvido: 'Enviarme el enlace' }[m];
   $('#cambiar-modo').innerHTML = m === 'entrar'
     ? '<span>¿Aún no tienes una cuenta?</span> <button class="enlace" type="button" data-ir-modo="registro">Crear cuenta</button>'
@@ -155,7 +157,8 @@ function modoInvitado() {
   E.estado = { plan: 'invitado', nombre: '', hoy: { rapido: 0, razonamiento: 0, experto: 0 }, mes: { rapido: 0, razonamiento: 0, experto: 0 } };
   $('#acceso').classList.add('oculto'); $('#app').classList.remove('oculto');
   $('#saludo').textContent = 'Tu asistente de inteligencia artificial para crear, analizar y potenciar tus ideas.';
-  $$('.niveles button').forEach((b) => b.classList.toggle('bloq', b.dataset.motor !== 'chispa'));
+  $$('.niveles button').forEach((b) => b.classList.toggle('bloq', b.dataset.motor !== 'chispa' && b.dataset.motor !== 'auto'));
+  ajustarMotor();
   E.chats = []; pintarChats(); nuevoChat(); pintarRestantes();
   let d = null; try { d = localStorage.getItem('elio-despues'); } catch {}
   if (d === 'resena') pedirCuenta('Crea tu cuenta gratis con tu correo o inicia sesión, y te llevamos directo a dejar tu reseña.');
@@ -266,17 +269,18 @@ async function cargarEstado() {
   $('#ir-admin').hidden = !s.es_admin;
   if (sb && !DEMO) {
     const { data: cr } = await sb.rpc('elio_mis_creditos'); if (cr) E.cred = cr;
-    const { data: uso } = await sb.rpc('elio_mi_uso'); if (uso?.imagenes) E.imagenes = uso.imagenes;   // si falla (SQL 42 aún sin aplicar), solo faltan las barras de imágenes
+    const { data: uso } = await sb.rpc('elio_mi_uso'); if (uso?.imagenes) guardarImagenes(uso.imagenes);   // si falla (SQL 42 aún sin aplicar), solo faltan las barras de imágenes
   }
-  if (DEMO) E.imagenes = { plan: s.plan, calidad: 'medium', creditos: 22, creditos_alta: 85, dia: { usadas: 0, tope: 2, renueva: new Date(Date.now() + 8 * 36e5).toISOString() }, semana: { usadas: 1, tope: 5, renueva: new Date(Date.now() + 4 * 864e5).toISOString() }, alta: { usadas: 0, tope: 0, renueva: new Date(Date.now() + 4 * 864e5).toISOString() } };
+  if (DEMO) E.imagenes = { plan: s.plan, calidad: 'basica', creditos: 14, creditos_pro: s.plan === 'ultra' ? 22 : null, creditos_alta: s.plan === 'ultra' ? 85 : null, pro_disponible: true, dia: { usadas: 0, tope: 2, renueva: new Date(Date.now() + 8 * 36e5).toISOString() }, semana: { usadas: 1, tope: 5, renueva: new Date(Date.now() + 4 * 864e5).toISOString() }, alta: { usadas: 0, tope: 0, renueva: new Date(Date.now() + 4 * 864e5).toISOString() } };
   if (DEMO) E.cred = { plan: s.plan, motores: MOTORES_PLAN[s.plan], ventana_max: 60, ventana_usado: 18, ventana_renueva: new Date(Date.now() + 3 * 36e5).toISOString(), semana_max: 340, semana_usado: 120, semana_renueva: new Date(Date.now() + 4 * 864e5).toISOString(), encuesta: false };
   pintarCreditos();
   if (s.pago_pendiente) $('#cupos').insertAdjacentHTML('beforeend', '<div>⏳ Tu pago está en revisión.</div>');
   $('#ver-planes').textContent = s.plan === 'ultra' ? 'Ver planes' : '✦ Mejorar mi plan';
   const permitidos = permitidosAhora();
-  $$('.niveles button').forEach((b) => b.classList.toggle('bloq', !permitidos.includes(b.dataset.motor)));
+  $$('.niveles button').forEach((b) => b.classList.toggle('bloq', b.dataset.motor !== 'auto' && !permitidos.includes(b.dataset.motor)));
+  ajustarMotor();
   const orb = $('[data-motor=orbita] small');
-  if (orb) orb.textContent = E.cred?.plan === 'libre' ? `Experto · probadita: te quedan ${E.cred.probadita_restante} de 3 esta semana` : 'Experto en análisis y documentos · 10 créditos · Impulso y Ultra';
+  if (orb) orb.textContent = E.cred?.plan === 'libre' ? `Análisis y documentos · probadita: te quedan ${E.cred.probadita_restante} de 3 esta semana` : 'Análisis, documentos e investigación · 10 créditos · ' + NOMBRE_PLAN.impulso + ' y Ultra';
   $$('[data-activar-prueba]').forEach((b) => b.classList.toggle('oculto', !E.cred?.prueba_disponible));
   $('#ver-compartir').hidden = !(E.cred?.titular_ultra || E.cred?.compartido);
   $('#prueba-planes').classList.toggle('oculto', !E.cred?.prueba_disponible);
@@ -383,6 +387,7 @@ function burbujaElio() {
       }
     },
     tarjeta(el) { cuerpo.innerHTML = ''; cuerpo.append(el); },
+    nivel(m) { const n = document.createElement('p'); n.className = 'nota nivel-usado'; n.textContent = 'Respondió: ' + NOMBRE_NIVEL[m]; cuerpo.append(n); },   // modo Automático
     // Memoria automática: aviso visible de lo que Elio recordó, con «Olvidar» (SQL 29)
     recuerdo(nuevos, olvidados) {
       const n = document.createElement('div'); n.className = 'recuerdo-nota'; n.setAttribute('role', 'status');
@@ -639,17 +644,17 @@ async function enviar(texto, adjunto) {
     finally { E.enviando = false; abajo(); }
     return;
   }
-  if (E.invitado && E.restantes <= 0) return pedirCuenta('Ya usaste tus preguntas sin cuenta. Crea tu cuenta gratis para seguir: 10 créditos cada 5 horas, 3 mensajes con Órbita a la semana y tu historial guardado.');
+  if (E.invitado && E.restantes <= 0) return pedirCuenta('Ya usaste tus preguntas sin cuenta. Crea tu cuenta gratis para seguir: 10 créditos cada 5 horas, 3 mensajes con Pro 3.1 a la semana y tu historial guardado.');
   const permitidos = permitidosAhora();
-  if (!permitidos.includes(E.motor)) { if (E.invitado) return pedirCuenta('Crea tu cuenta para usar los otros motores de Elio.'); toast(E.motor === 'cumbre' ? 'Cumbre está en el plan Ultra.' : `${MOTORES[E.motor][0]} está en Impulso y Ultra.`); return abrirPlanes(); }
+  if (E.motor !== 'auto' && !permitidos.includes(E.motor)) { if (E.invitado) return pedirCuenta('Crea tu cuenta para usar los otros niveles de Elio.'); toast(E.motor === 'cumbre' ? 'Ultra Pro 4.1 está en el plan Ultra.' : `${MOTORES[E.motor][0]} está en ${NOMBRE_PLAN.impulso} y Ultra.`); return abrirPlanes(); }
   E.enviando = true; $('#enviar').disabled = true;
   $('#vacio').classList.add('oculto'); document.body.classList.remove('vacio');
   burbujaYo(texto, adjunto?.nombre);
   const b = burbujaElio(); abajo();
-  let acumulado = '', terminado = false;
+  let acumulado = '', terminado = false, nivelUsado = '';
   try {
     if (DEMO) {
-      const resp = `¡Hola! Esto es una **demostración** de Elio.\n\n- Motor: **${E.motor}**\n- Tu mensaje: _${texto.slice(0, 80)}_\n\n| Plan | Precio |\n|---|---|\n| Impulso | S/ 56.99 |\n| Ultra | S/ 159.99 |\n\n\`\`\`js\nconsole.log("Elio by FlexGo");\n\`\`\``;
+      const resp = `¡Hola! Esto es una **demostración** de Elio.\n\n- Nivel: **${E.motor}**\n- Tu mensaje: _${texto.slice(0, 80)}_\n\n| Plan | Precio |\n|---|---|\n| ${NOMBRE_PLAN.impulso} | S/ 56.99 |\n| Ultra | S/ 159.99 |\n\n\`\`\`js\nconsole.log("Elio by FlexGo");\n\`\`\``;
       for (const w of resp.split(/(\s+)/)) { acumulado += w; b.pintar(acumulado); abajo(); await new Promise((r) => setTimeout(r, 18)); }
       b.pintar(acumulado, true);
       if (/bodega|recuerda/i.test(texto)) b.recuerdo([{ id: 99, texto: 'Tiene una bodega en Tarapoto' }], 0);   // vista de la memoria en la demo
@@ -676,7 +681,7 @@ async function enviar(texto, adjunto) {
     // El «jefe» del servidor decidió que el mensaje pide una imagen: se muestra la tarjeta (no se gastó nada)
     if ((r.headers.get('content-type') || '').includes('application/json')) {
       const j = await r.json().catch(() => ({}));
-      if (j.ruta === 'imagen') { b.tarjeta(armarTarjetaImagen(j.prompt || texto, j.imagenes)); abajo(); return; }
+      if (j.ruta === 'imagen') { guardarImagenes(j.imagenes); b.tarjeta(armarTarjetaImagen(j.prompt || texto, E.imagenes)); abajo(); return; }
       b.error('No pude responder. Inténtalo de nuevo.'); return;
     }
     const lector = r.body.getReader(), dec = new TextDecoder(); let buf = '', fallo = null, midNuevo = null, recuerdo = null;
@@ -700,17 +705,19 @@ async function enviar(texto, adjunto) {
         if (ev.tipo === 'creditos' && ev.estado) { E.cred = ev.estado; pintarCreditos(); if (ev.usados > ev.minimo) toast(`Este mensaje usó ${ev.usados} créditos porque la conversación o el documento son largos. Un chat nuevo gasta menos.`); }
         if (ev.tipo === 'error') fallo = ev.mensaje;
         if (ev.tipo === 'mid') midNuevo = ev.id;
+        if (ev.tipo === 'nivel' && NOMBRE_NIVEL[ev.motor]) nivelUsado = ev.motor;
         if (ev.tipo === 'recuerdo') recuerdo = ev;
         if (ev.tipo === 'saneado' && typeof ev.t === 'string') { acumulado = ev.t; b.pintar(acumulado); }
       }
     }
     // Si la respuesta se cortó (sin «fin»), sus enlaces quedan sin activar: no pasaron el escudo de salida
     if (fallo && !acumulado) b.error(fallo, () => enviar(texto, adjunto)); else b.pintar(acumulado || '…', true, midNuevo, !terminado || !!fallo);
+    if (nivelUsado && acumulado) b.nivel(nivelUsado);
     if (acumulado && (!terminado || fallo)) toast(fallo || 'La respuesta se cortó. Sus enlaces quedaron desactivados por seguridad.');
     if (recuerdo && acumulado) { b.recuerdo(recuerdo.nuevos, recuerdo.olvidados); abajo(); }
     if (E.invitado) {
       if (acumulado) E.historialInv.push({ rol: 'user', contenido: texto }, { rol: 'assistant', contenido: acumulado });
-      if (E.restantes <= 0) setTimeout(() => pedirCuenta('¿Te gustó? Crea tu cuenta gratis para seguir conversando con Elio: 10 créditos cada 5 horas, 3 mensajes con Órbita a la semana y tu historial guardado.'), 1800);
+      if (E.restantes <= 0) setTimeout(() => pedirCuenta('¿Te gustó? Crea tu cuenta gratis para seguir conversando con Elio: 10 créditos cada 5 horas, 3 mensajes con Pro 3.1 a la semana y tu historial guardado.'), 1800);
       else if (E.restantes === 1) toast('Te queda 1 pregunta sin cuenta.');
     } else { cargarEstado(); contarParaEncuesta(); }
     if (E.invitado) contarParaEncuesta();
@@ -736,12 +743,19 @@ $$('.sugerencias button').forEach((b) => b.addEventListener('click', () => envia
 $$('.niveles button').forEach((b) => b.addEventListener('click', () => {
   const m = b.dataset.motor;
   const permitidos = permitidosAhora();
-  if (!permitidos.includes(m) && E.invitado) return pedirCuenta('Crea tu cuenta para usar los otros motores de Elio.');
-  if (!permitidos.includes(m)) { toast(m === 'cumbre' ? 'Cumbre está en el plan Ultra.' : `${MOTORES[m][0]} está en Impulso y Ultra.`); return abrirPlanes(); }
-  E.motor = m; $$('.niveles button').forEach((x) => x.classList.toggle('on', x === b));
-  $('#modo-txt').textContent = MOTORES[m][0].split(' ').slice(1).join(' ');
+  if (m !== 'auto' && !permitidos.includes(m) && E.invitado) return pedirCuenta('Crea tu cuenta para usar los otros niveles de Elio.');
+  if (m !== 'auto' && !permitidos.includes(m)) { toast(m === 'cumbre' ? 'Ultra Pro 4.1 está en el plan Ultra.' : `${MOTORES[m][0]} está en ${NOMBRE_PLAN.impulso} y Ultra.`); return abrirPlanes(); }
+  E.motor = m; try { localStorage.setItem('elio_motor', m); } catch {}
+  pintarMotor();
   $('#niveles').classList.add('oculto'); pintarCreditos();
 }));
+// El nivel elegido se recuerda en este navegador; las personas nuevas empiezan en «Automático»
+function pintarMotor() {
+  $$('.niveles button').forEach((x) => x.classList.toggle('on', x.dataset.motor === E.motor));
+  $('#modo-txt').textContent = MOTORES[E.motor][0].split(' ').slice(1).join(' ');
+}
+try { const g = localStorage.getItem('elio_motor'); if (g && MOTORES[g]) E.motor = g; } catch {}
+pintarMotor();
 
 // ---------- Ventana de mejora y prueba gratis de Impulso (una sola vez) ----------
 function abrirMejora(msg) { $('#mejora-msg').textContent = msg || ''; $('#mejora').classList.remove('oculto'); }
@@ -752,12 +766,12 @@ function idDispositivo() {
   return id;
 }
 $$('[data-activar-prueba]').forEach((b) => b.addEventListener('click', async () => {
-  if (!E.sesion) return pedirCuenta('Crea tu cuenta gratis para probar Impulso 3 días.');
-  if (!confirm('¿Activar tu prueba gratis de Impulso por 3 días? Es una sola vez por persona y no tiene costo.')) return;
+  if (!E.sesion) return pedirCuenta('Crea tu cuenta gratis para probar ' + NOMBRE_PLAN.impulso + ' 3 días.');
+  if (!confirm('¿Activar tu prueba gratis de ' + NOMBRE_PLAN.impulso + ' por 3 días? Es una sola vez por persona y no tiene costo.')) return;
   const { data, error } = await sb.rpc('elio_activar_prueba', { dispositivo: idDispositivo() });
   if (error) return toast(error.message);
   $$('.modal').forEach((m) => m.classList.add('oculto'));
-  toast(`¡Listo! Tienes Impulso gratis hasta el ${new Date(data.vence + 'T12:00').toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })} 🎉`);
+  toast(`¡Listo! Tienes ${NOMBRE_PLAN.impulso} gratis hasta el ${new Date(data.vence + 'T12:00').toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })} 🎉`);
   cargarEstado();
 }));
 
@@ -1045,7 +1059,7 @@ $('#menu-chat').addEventListener('click', async (e) => {
     toast('El chat volvió a tu lista ✔'); await cargarChats(); return verProyecto(proyecto);
   }
   if (op === 'descargar') {
-    const { data, error } = DEMO ? { data: [{ rol: 'user', contenido: 'Hola' }, { rol: 'assistant', contenido: '¡Hola! **Demo** de Elio.\n\n- Punto uno\n- Punto dos\n\n| Plan | Precio |\n|---|---|\n| Impulso | S/ 56.99 |' }] }
+    const { data, error } = DEMO ? { data: [{ rol: 'user', contenido: 'Hola' }, { rol: 'assistant', contenido: '¡Hola! **Demo** de Elio.\n\n- Punto uno\n- Punto dos\n\n| Plan | Precio |\n|---|---|\n| ' + NOMBRE_PLAN.impulso + ' | S/ 56.99 |' }] }
       : await sb.from('mensajes').select('rol,contenido,creado').eq('conversacion', id).order('id').limit(500);
     if (error || !data?.length) return toast('No se pudo descargar este chat.');
     return abrirDescargar({ titulo: c?.titulo || 'Chat de Elio', mensajes: data.map((m) => ({ rol: m.rol, texto: m.contenido })), que: `el chat completo (${data.length} mensajes)` });
@@ -1241,7 +1255,7 @@ function pintarCreditos() {
   const quedan = Math.min(quedanV, quedanS);
   const renueva = quedanS < quedanV ? `se renueva el ${diaCorto(c.semana_renueva)}` : (c.ventana_renueva ? `se renueva a las ${horaCorta(c.ventana_renueva)}` : 'ventana de 5 horas');
   $('#medidor').textContent = (c.plan === 'libre' && E.motor === 'orbita')
-    ? `🪐 Órbita · probadita: te quedan ${c.probadita_restante} de 3 esta semana — `
+    ? `🪐 Pro 3.1 · probadita: te quedan ${c.probadita_restante} de 3 esta semana — `
     : `${MOTORES[E.motor][0]} · te quedan ${quedan} créditos · ${renueva} — `;
   $('#medidor').classList.toggle('poco', quedan < MOTORES[E.motor][1] * 3);
   $('#cupos').innerHTML = barrasUso(['v', 's']) + '<button type="button" class="enlace ver-uso-lat">📊 Ver todo mi uso</button>';
@@ -1261,7 +1275,7 @@ function listaCupos() {
   if (im && IMAGENES_ON) {
     l.push({ id: 'id', nombre: 'Imágenes hoy', usado: im.dia.usadas, max: im.dia.tope, renueva: im.dia.renueva, pie: `Se renueva a las ${horaLima(im.dia.renueva)}` });
     l.push({ id: 'is', nombre: 'Imágenes esta semana', usado: im.semana.usadas, max: im.semana.tope, renueva: im.semana.renueva, pie: renuevaLunes(im.semana.renueva) });
-    if (im.alta?.tope > 0) l.push({ id: 'ia', nombre: 'En calidad alta', usado: im.alta.usadas, max: im.alta.tope, renueva: im.alta.renueva, pie: renuevaLunes(im.alta.renueva) });
+    if (im.alta?.tope > 0) l.push({ id: 'ia', nombre: 'Imagen Pro alta', usado: im.alta.usadas, max: im.alta.tope, renueva: im.alta.renueva, pie: renuevaLunes(im.alta.renueva) });
   }
   return l;
 }
@@ -1296,11 +1310,23 @@ async function refrescarUso() {
   if (!sb || DEMO) return;
   const { data } = await sb.rpc('elio_mi_uso');
   if (data?.creditos) E.cred = data.creditos;
-  if (data?.imagenes) E.imagenes = data.imagenes;
+  if (data?.imagenes) guardarImagenes(data.imagenes);
   pintarCreditos();
 }
 $('#ver-uso').addEventListener('click', abrirUso);
 
+// Guarda los cupos de imágenes; «pro_disponible» solo lo informa el servidor al crear o pedir una imagen: si el valor nuevo no lo trae, se conserva el anterior
+function guardarImagenes(nuevo) {
+  if (!nuevo) return;
+  const pd = nuevo.pro_disponible ?? E.imagenes?.pro_disponible;
+  E.imagenes = pd === undefined ? nuevo : { ...nuevo, pro_disponible: pd };
+}
+// Si el nivel guardado ya no lo permite el plan actual, vuelve a «Automático»
+function ajustarMotor() {
+  if (E.motor === 'auto' || permitidosAhora().includes(E.motor)) return;
+  E.motor = 'auto'; try { localStorage.setItem('elio_motor', 'auto'); } catch {}
+  pintarMotor();
+}
 // ---------- Crear imágenes (SQL 42): tarjeta en el chat con pedido editable, cupos y calidad ----------
 function armarTarjetaImagen(prompt, cupo) {
   const im = cupo || E.imagenes;
@@ -1308,7 +1334,7 @@ function armarTarjetaImagen(prompt, cupo) {
   d.innerHTML = '<div class="ti-cab">🎨 Crear imagen</div>'
     + '<textarea class="ti-prompt" rows="3" maxlength="1000" aria-label="Describe tu imagen" placeholder="Describe la imagen que quieres (ej.: una bodega de barrio al atardecer, con luz natural)"></textarea>'
     + '<div class="ti-cupo nota" role="status"></div>'
-    + '<label class="ti-calidad oculto">Calidad: <select><option value="medium">Normal</option><option value="high">Alta</option></select></label>'
+    + '<label class="ti-calidad oculto">Calidad: <select></select></label>'
     + '<div class="ti-botones"><button type="button" class="boton principal ti-crear">Crear</button><button type="button" class="boton ti-cancelar">Cancelar</button></div>'
     + '<div class="ti-estado" role="status"></div>';
   const q = (s) => d.querySelector(s);
@@ -1317,19 +1343,25 @@ function armarTarjetaImagen(prompt, cupo) {
   const quedan = () => im ? { dia: Math.max(0, im.dia.tope - im.dia.usadas), sem: Math.max(0, im.semana.tope - im.semana.usadas), alta: im.alta ? Math.max(0, im.alta.tope - im.alta.usadas) : 0 } : null;
   const pintar = () => {
     const k = quedan(); if (!k) { q('.ti-cupo').textContent = ''; return; }
-    const alta = sel.value === 'high';
-    const cr = alta ? im.creditos_alta : im.creditos;
+    const alta = sel.value === 'pro_alta';
+    const cr = alta ? im.creditos_alta : sel.value === 'pro' ? im.creditos_pro : im.creditos;
     q('.ti-cupo').textContent = `Te quedan ${k.dia} hoy · ${k.sem} esta semana · gasta ${cr} créditos`;
     const crear = q('.ti-crear');
-    crear.disabled = k.dia === 0 || k.sem === 0 || (alta && k.alta === 0);
+    const c = E.cred;
+    const faltaV = !!c && c.ventana_usado + cr > c.ventana_max, faltaS = !!c && c.semana_usado + cr > c.semana_max;
+    crear.disabled = k.dia === 0 || k.sem === 0 || (alta && k.alta === 0) || faltaV || faltaS;
     if (k.dia === 0) q('.ti-estado').textContent = `Ya usaste tus imágenes de hoy. Se renuevan a las ${horaLima(im.dia.renueva)}.`;
     else if (k.sem === 0) q('.ti-estado').textContent = `Ya usaste tus imágenes de esta semana. ${renuevaLunes(im.semana.renueva)}.`;
+    else if (faltaV || faltaS) q('.ti-estado').textContent = faltaS && !faltaV ? `Te faltan créditos. ${renuevaLunes(c.semana_renueva)}.` : `Te faltan créditos: se renuevan a las ${c.ventana_renueva ? horaLima(c.ventana_renueva) : 'pronto'}.`;
     else q('.ti-estado').textContent = '';
   };
-  if (im?.plan === 'ultra' && im.creditos_alta) {
+  // Calidad: Básica / Pro / Pro alta (solo Ultra, y solo lo que el servidor dice que está disponible)
+  const opcion = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o); };
+  opcion('basica', `Básica (${im?.creditos ?? 14} créditos)`);
+  if (im?.plan === 'ultra' && im.pro_disponible) {
     q('.ti-calidad').classList.remove('oculto');
-    sel.options[0].textContent = `Normal (${im.creditos} créditos)`;
-    sel.options[1].textContent = `Alta (${im.creditos_alta} créditos, quedan ${quedan().alta} esta semana)`;
+    if (im.creditos_pro) opcion('pro', `Pro (${im.creditos_pro} créditos)`);
+    if (im.creditos_alta) opcion('pro_alta', `Pro alta (${im.creditos_alta} créditos, quedan ${quedan().alta} esta semana)`);
   }
   sel.addEventListener('change', pintar);
   pintar();
@@ -1342,7 +1374,7 @@ function armarTarjetaImagen(prompt, cupo) {
     q('.ti-estado').textContent = 'Creando tu imagen… (puede tardar hasta un minuto)';
     try {
       const s = (await sb.auth.getSession()).data;
-      const res = await fetch(`${CFG.SUPABASE_URL}/functions/v1/elio-agente`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY, 'x-elio-dispositivo': idDispositivo(), Authorization: `Bearer ${s.session.access_token}` }, body: JSON.stringify({ tarea: 'imagen', prompt: texto, ...(sel.value === 'high' && im?.plan === 'ultra' ? { calidad: 'high' } : {}) }) });
+      const res = await fetch(`${CFG.SUPABASE_URL}/functions/v1/elio-agente`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY, 'x-elio-dispositivo': idDispositivo(), Authorization: `Bearer ${s.session.access_token}` }, body: JSON.stringify({ tarea: 'imagen', prompt: texto, ...(im?.plan === 'ultra' && sel.value !== 'basica' ? { calidad: sel.value } : {}) }) });
       const r = await res.json().catch(() => ({}));
       if (!res.ok) {
         botones.forEach((x) => { x.disabled = false; });
@@ -1352,7 +1384,7 @@ function armarTarjetaImagen(prompt, cupo) {
         pintarSinPisar(); return;
       }
       if (r.estado) E.cred = r.estado;
-      if (r.imagenes) E.imagenes = r.imagenes;
+      if (r.imagenes) guardarImagenes(r.imagenes);
       pintarCreditos();
       d.innerHTML = '<div class="ti-cab">🎨 Tu imagen</div>';
       const img = document.createElement('img'); img.className = 'ti-img'; img.alt = 'Imagen creada por Elio: ' + texto.slice(0, 120); img.src = r.url;
@@ -1361,7 +1393,7 @@ function armarTarjetaImagen(prompt, cupo) {
       des.onclick = () => descargarImagen(r.url, r.id);
       acc.append(des);
       const nota = document.createElement('p'); nota.className = 'nota';
-      const k2 = E.imagenes ? `Te quedan ${Math.max(0, E.imagenes.dia.tope - E.imagenes.dia.usadas)} hoy y ${Math.max(0, E.imagenes.semana.tope - E.imagenes.semana.usadas)} esta semana. Esta imagen gastó ${r.creditos} créditos.` : '';
+      const k2 = E.imagenes ? `Te quedan ${Math.max(0, E.imagenes.dia.tope - E.imagenes.dia.usadas)} hoy y ${Math.max(0, E.imagenes.semana.tope - E.imagenes.semana.usadas)} esta semana. ${r.nombre_calidad ? r.nombre_calidad + ': g' : 'G'}astó ${r.creditos} créditos.` : '';
       nota.textContent = k2;
       const val = document.createElement('div'); val.className = 'valorar';
       val.innerHTML = '<small>¿Te sirvió?</small><button type="button" data-u="1" title="Me sirvió">👍</button><button type="button" data-u="0" title="No me sirvió">👎</button>';
@@ -1444,7 +1476,7 @@ $('#archivo').addEventListener('change', async (e) => {
   if (E.invitado) return pedirCuenta('Crea tu cuenta para subir archivos.');
   if (f.size > 10 * 1024 * 1024) return toast('El archivo pesa más de 10 MB.');
   if (f.type.startsWith('image/')) return adjuntarFoto(f, f.name);
-  if ((E.estado?.plan || 'libre') === 'libre') { toast('En el plan Libre puedes subir fotos (3 por semana). PDF, Word y Excel están en Impulso y Ultra.'); return abrirPlanes(); }
+  if ((E.estado?.plan || 'libre') === 'libre') { toast('En el plan Libre puedes subir fotos (3 por semana). PDF, Word y Excel están en ' + NOMBRE_PLAN.impulso + ' y Ultra.'); return abrirPlanes(); }
   // Adjuntos 2: Word, Excel y texto. El servidor revisa el tipo real y lo convierte a texto.
   const ext = (f.name.split('.').pop() || '').toLowerCase();
   const TIPO_EXT = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', txt: 'text/plain', csv: 'text/csv', md: 'text/markdown' };
@@ -1484,7 +1516,7 @@ async function adjuntarFoto(blob, nombre) {
   if (libre && sb && !DEMO) {
     const { data } = await sb.rpc('elio_mis_fotos_libre');
     quedan = typeof data === 'number' ? data : null;
-    if (quedan === 0) { toast('Ya usaste tus 3 fotos gratis de esta semana. Vuelven el lunes, o pasa a Impulso.'); return abrirPlanes(); }
+    if (quedan === 0) { toast('Ya usaste tus 3 fotos gratis de esta semana. Vuelven el lunes, o pasa a ' + NOMBRE_PLAN.impulso + '.'); return abrirPlanes(); }
   }
   try {
     const gif = blob.type === 'image/gif' && !libre;
@@ -1603,9 +1635,9 @@ $$('[data-tarea]').forEach((b) => b.addEventListener('click', () => {
 }));
 $$('[data-ag-publico]').forEach((b) => b.addEventListener('click', () => { agPublico = b.dataset.agPublico; $$('[data-ag-publico]').forEach((x) => x.classList.toggle('on', x === b)); }));
 async function abrirAgente() {
-  if (!E.sesion && !DEMO) return pedirCuenta('Crea tu cuenta para usar el modo agente (parte de Impulso y Ultra).');
+  if (!E.sesion && !DEMO) return pedirCuenta('Crea tu cuenta para usar el modo agente (parte de ' + NOMBRE_PLAN.impulso + ' y Ultra).');
   cerrarLateral(); $('#agente').classList.remove('oculto');
-  if ((E.estado?.plan || 'libre') === 'libre' && !DEMO) $('#ag-cupo').textContent = 'Crear presentaciones es parte de Impulso (3 por semana) y Ultra (10 por semana).';
+  if ((E.estado?.plan || 'libre') === 'libre' && !DEMO) $('#ag-cupo').textContent = 'Crear presentaciones es parte de ' + NOMBRE_PLAN.impulso + ' (3 por semana) y Ultra (10 por semana).';
   else if (!DEMO) { const { data } = await sb.rpc('elio_mi_cupo_agente', { t: 'presentacion' }); if (data) $('#ag-cupo').textContent = `Te quedan ${Math.max(0, data.tope - data.usados)} de ${data.tope} presentaciones esta semana.`; }
   else $('#ag-cupo').textContent = 'Te quedan 3 de 3 presentaciones esta semana.';
   cargarAgente();
@@ -1614,7 +1646,7 @@ $('#m-agente').addEventListener('click', abrirAgente);
 $('#ag-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const tema = $('#ag-tema').value.trim(); if (tema.length < 4) return toast('Escribe el tema de tu presentación.');
-  if ((E.estado?.plan || 'libre') === 'libre' && !DEMO) { toast('El modo agente es parte de Impulso y Ultra.'); return abrirPlanes(); }
+  if ((E.estado?.plan || 'libre') === 'libre' && !DEMO) { toast('El modo agente es parte de ' + NOMBRE_PLAN.impulso + ' y Ultra.'); return abrirPlanes(); }
   const n = Number($('#ag-n').value);
   agEntrada = { tarea: 'presentacion', tema, publico: agPublico, n, base: $('#ag-base').value.trim(), aprobado_max: maxCreditosPres(n) };
   $('#ag-plan-pasos').innerHTML = `<li>Elio arma el esquema: ${n} diapositivas con viñetas y notas para exponer.</li><li>Tú lo revisas y corriges lo que quieras.</li><li>El PowerPoint se arma en tu equipo y lo descargas (abre en PowerPoint, Google Slides o Keynote).</li>`;
@@ -1652,7 +1684,7 @@ async function abrirAgenteCupo() {
   if (DEMO) { $('#ag-cupo').textContent = `Te quedan 3 de 3 ${nombre} esta semana.`; return; }
   const { data } = await sb.rpc('elio_mi_cupo_agente', { t: agTarea });
   if (!data) return;
-  const txt = data.tope ? `Te quedan ${Math.max(0, data.tope - data.usados)} de ${data.tope} ${nombre} esta semana.` : (agTarea === 'datos' ? 'El informe de datos es parte de Ultra (10 por semana). Los conteos y la versión limpia son gratis.' : agTarea === 'investigacion' ? 'Investigar en la web es parte de Ultra (10 por semana).' : 'Crear presentaciones es parte de Impulso (3 por semana) y Ultra (10 por semana).');
+  const txt = data.tope ? `Te quedan ${Math.max(0, data.tope - data.usados)} de ${data.tope} ${nombre} esta semana.` : (agTarea === 'datos' ? 'El informe de datos es parte de Ultra (10 por semana). Los conteos y la versión limpia son gratis.' : agTarea === 'investigacion' ? 'Investigar en la web es parte de Ultra (10 por semana).' : 'Crear presentaciones es parte de ' + NOMBRE_PLAN.impulso + ' (3 por semana) y Ultra (10 por semana).');
   $('#ag-cupo').textContent = txt; if (agTarea === 'datos') toast(txt);
 }
 // ---------- Tarea 3: investigar en la web (Ultra). Avance en vivo; fuentes solo de lo que encontró la búsqueda. ----------
@@ -1882,9 +1914,9 @@ let nivelDebate = 'general';
 $$('[data-nivel]').forEach((b) => b.addEventListener('click', () => { nivelDebate = b.dataset.nivel; $$('[data-nivel]').forEach((x) => x.classList.toggle('on', x === b)); }));
 let juicioActual = null;
 async function abrirTribunal() {
-  if (!E.sesion && !DEMO) return pedirCuenta('Crea tu cuenta para llevar tus ideas a debate (parte de Impulso y Ultra).');
+  if (!E.sesion && !DEMO) return pedirCuenta('Crea tu cuenta para llevar tus ideas a debate (parte de ' + NOMBRE_PLAN.impulso + ' y Ultra).');
   cerrarLateral(); $('#tribunal').classList.remove('oculto');
-  if ((E.estado?.plan || 'libre') === 'libre') { $('#tr-cupo').textContent = 'Disponible en Impulso (2 debates por semana) y Ultra (5 por semana).'; }
+  if ((E.estado?.plan || 'libre') === 'libre') { $('#tr-cupo').textContent = 'Disponible en ' + NOMBRE_PLAN.impulso + ' (2 debates por semana) y Ultra (5 por semana).'; }
   else if (!DEMO) {
     const { data } = await sb.rpc('elio_mi_cupo_juicios');
     if (data) $('#tr-cupo').textContent = `Te quedan ${Math.max(0, data.tope - data.usados)} de ${data.tope} debates esta semana.`;
@@ -1920,7 +1952,7 @@ $('#tr-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const idea = $('#tr-idea').value.trim();
   if (idea.length < 20) return toast('Cuenta tu idea con un poco más de detalle.');
-  if ((E.estado?.plan || 'libre') === 'libre' && !DEMO) { toast('«Lleva tu idea a debate» es parte de Impulso y Ultra.'); return abrirPlanes(); }
+  if ((E.estado?.plan || 'libre') === 'libre' && !DEMO) { toast('«Lleva tu idea a debate» es parte de ' + NOMBRE_PLAN.impulso + ' y Ultra.'); return abrirPlanes(); }
   const btn = $('#tr-enviar'); btn.disabled = true; btn.textContent = 'Debatiendo…';
   $('#tr-juicio').classList.remove('oculto'); $('#tr-fallo').innerHTML = '<p class="nota">El debate está en marcha. Tarda menos de un minuto.</p>';
   $('#tr-jurado').innerHTML = ''; $('#tr-alegatos').classList.add('oculto'); $('#tr-votos').textContent = '0/12'; pasoTribunal('alegatos');
@@ -2097,7 +2129,7 @@ async function abrirMiDia() {
   const hoy = est?.hoy || new Date().toISOString().slice(0, 10);
   const pago = ['impulso', 'ultra'].includes(est?.plan);
   $('#md-correo').checked = !!est?.correo; $('#md-correo').disabled = !pago;
-  $('#md-correo-nota').textContent = pago ? 'Tus tareas del día y los vencimientos de tu Biblioteca. Solo llega si ese día hay algo.' : 'Disponible en los planes Impulso y Ultra.';
+  $('#md-correo-nota').textContent = pago ? 'Tus tareas del día y los vencimientos de tu Biblioteca. Solo llega si ese día hay algo.' : 'Disponible en los planes ' + NOMBRE_PLAN.impulso + ' y Ultra.';
   const pend = (tareas || []).filter((t) => !t.hecha);
   const hechasHoy = (tareas || []).filter((t) => t.hecha && (t.hecha_en || '').slice(0, 10) >= hoy);
   $('#md-cupo').textContent = `${pend.length} de ${est?.tope ?? 20} tareas pendientes`;
@@ -2462,7 +2494,7 @@ async function cargarAdmin() {
   if (!DEMO) { const r = await sb.rpc('elio_admin_resumen'); if (r.error) { $('#admin-resumen').textContent = 'Sin permiso.'; return; } d = r.data; }
   const pp = d.por_plan || {};
   $('#admin-resumen').innerHTML = [
-    ['Usuarios', d.usuarios], ['Libre / Impulso / Ultra', `${pp.libre || 0} / ${pp.impulso || 0} / ${pp.ultra || 0}`],
+    ['Usuarios', d.usuarios], ['Libre / ' + NOMBRE_PLAN.impulso + ' / Ultra', `${pp.libre || 0} / ${pp.impulso || 0} / ${pp.ultra || 0}`],
     ['Mensajes hoy', d.mensajes_hoy], ['Gasto IA hoy', 'US$ ' + Number(d.gasto_hoy?.total_usd || 0).toFixed(3)], ['Gasto IA del mes', 'US$ ' + Number(d.gasto_mes || 0).toFixed(2)],
   ].map(([k, v]) => `<div><b>${esc(v)}</b><small>${k}</small></div>`).join('');
   $('#admin-pagos').innerHTML = (d.pagos || []).length ? d.pagos.map((p) => `<div class="pago-fila"><div><b>${esc(p.nombre || '')}</b> · ${esc(p.email || '')}<br>${NOMBRE_PLAN[p.plan]} · S/ ${Number(p.monto).toFixed(2)} · Operación <b>${esc(p.operacion)}</b> · ${new Date(p.creado).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' })} <span class="estado ${p.estado}">${p.estado}</span></div>

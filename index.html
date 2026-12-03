@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Elio · la IA de FlexGo Group</title>
-<meta name="description" content="Elio, el chat de inteligencia artificial de FlexGo Group, para estudiantes y empresas. Planes Libre, Impulso y Ultra.">
+<meta name="description" content="Elio, el chat de inteligencia artificial de FlexGo Group, para estudiantes y empresas. Planes Libre, Plus y Ultra.">
 <meta name="theme-color" content="#05070d">
 <link rel="icon" href="img/Elio_Icono-48.png">
 <link rel="apple-touch-icon" href="img/Elio_Icono-180.png">
@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Elio">
 <link rel="preload" href="fuentes/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=36">
+<link rel="stylesheet" href="app.css?v=37">
 </head>
 <body>
 <!-- Iconos (SVG reutilizables) -->
@@ -130,7 +130,7 @@
       <nav id="lista-chats" aria-label="Tus conversaciones"></nav>
       <button class="enlace ver-mas oculto" id="ver-mas"><svg><use href="#i-abajo"/></svg>Ver más</button>
     </div>
-    <div class="lat-invitado vidrio"><b>Guarda tus chats</b><p>Crea tu cuenta gratis: 10 créditos cada 5 horas, 3 mensajes con Órbita a la semana, historial y más.</p><button class="boton principal" id="lat-registro">Regístrate gratis</button><a class="boton secundario" href="https://flexgogroup.com" target="_blank" rel="noopener">Conoce FlexGo Group <svg><use href="#i-derecha"/></svg></a></div>
+    <div class="lat-invitado vidrio"><b>Guarda tus chats</b><p>Crea tu cuenta gratis: 10 créditos cada 5 horas, 3 mensajes con Pro 3.1 a la semana, historial y más.</p><button class="boton principal" id="lat-registro">Regístrate gratis</button><a class="boton secundario" href="https://flexgogroup.com" target="_blank" rel="noopener">Conoce FlexGo Group <svg><use href="#i-derecha"/></svg></a></div>
     <div class="lat-plan">
       <a class="boton secundario solo-cuenta" href="https://flexgogroup.com" target="_blank" rel="noopener">Conoce FlexGo Group <svg><use href="#i-derecha"/></svg></a>
       <div id="cupos"></div>
@@ -201,15 +201,16 @@
         <div class="niveles-envoltura">
           <button type="button" class="icono cuadro" id="b-modos" aria-label="Elegir modo" aria-haspopup="menu"><svg><use href="#i-mas"/></svg></button>
           <div class="niveles vidrio oculto" id="niveles" role="menu" aria-label="Modo de Elio">
-            <button type="button" data-motor="chispa" class="on" role="menuitemradio"><b>⚡ Chispa</b><small>Lo diario, al instante · 1 crédito</small></button>
-            <button type="button" data-motor="pulso" role="menuitemradio"><b>💡 Pulso</b><small>Piensa más · 2 créditos · Impulso y Ultra</small></button>
-            <button type="button" data-motor="orbita" role="menuitemradio"><b>🪐 Órbita</b><small>Experto en análisis y documentos · 10 créditos · Impulso y Ultra</small></button>
-            <button type="button" data-motor="cumbre" role="menuitemradio"><b>🏔️ Cumbre</b><small>El más potente · 25 créditos · Ultra</small></button>
+            <button type="button" data-motor="auto" class="on" role="menuitemradio"><b>✨ Automático</b><small>Elio elige el mejor nivel para tu pedido</small></button>
+            <button type="button" data-motor="chispa" role="menuitemradio"><b>⚡ Básico 1.1</b><small>Rápido para lo diario · 1 crédito</small></button>
+            <button type="button" data-motor="pulso" role="menuitemradio"><b>💡 Intermedio 2.1</b><small>Tareas de varios pasos · 2 créditos · Plus y Ultra</small></button>
+            <button type="button" data-motor="orbita" role="menuitemradio"><b>🪐 Pro 3.1</b><small>Análisis, documentos e investigación · 10 créditos · Plus y Ultra</small></button>
+            <button type="button" data-motor="cumbre" role="menuitemradio"><b>🏔️ Ultra Pro 4.1</b><small>Lo más difícil, a fondo · 25 créditos · Ultra</small></button>
           </div>
         </div>
         <label class="icono cuadro adjuntar" title="Subir foto, PDF, Word, Excel o texto (en Libre: 3 fotos por semana)" aria-label="Subir archivo"><svg><use href="#i-clip"/></svg><input type="file" id="archivo" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,.docx,.xlsx,.txt,.csv,.md" hidden></label>
         <button type="button" class="icono cuadro" id="b-camara" title="Tomar una foto" aria-label="Tomar una foto"><svg><use href="#i-camara"/></svg></button>
-        <span class="chip" id="chip-modo"><svg><use href="#i-rayo"/></svg><span id="modo-txt">Chispa</span></span>
+        <span class="chip" id="chip-modo"><svg><use href="#i-rayo"/></svg><span id="modo-txt">Automático</span></span>
         <button type="button" class="chip" id="b-web" aria-pressed="false" title="Elio busca en internet y te muestra las fuentes (gasta créditos por búsqueda)"><svg><use href="#i-mundo"/></svg>Buscar en la web</button>
         <span class="espacio"></span>
         <button type="button" class="icono cuadro" id="b-voz" title="Dictar por voz" aria-label="Dictar por voz"><svg><use href="#i-micro"/></svg></button>
@@ -228,23 +229,23 @@
     <div class="tarjetas">
       <article class="tarjeta" data-plan="libre">
         <h3>Libre</h3><p class="precio">S/ 0</p>
-        <ul><li>⚡ Chispa · 🪐 3 mensajes con Órbita gratis a la semana</li><li>10 créditos cada 5 horas · 40 por semana</li><li>📷 3 fotos por semana en el chat</li><li>Historial de chats, Mi día, Biblioteca (3 documentos) y 10 referencias</li><li>1 persona · hasta 2 dispositivos</li></ul>
+        <ul><li>⚡ Básico 1.1 · 🪐 3 mensajes con Pro 3.1 gratis a la semana</li><li>10 créditos cada 5 horas · 40 por semana</li><li>📷 3 fotos por semana en el chat</li><li>Historial de chats, Mi día, Biblioteca (3 documentos) y 10 referencias</li><li>1 persona · hasta 2 dispositivos</li></ul>
         <button class="boton" disabled>Tu plan base</button>
       </article>
       <article class="tarjeta destacada" data-plan="impulso">
         <span class="cinta">Más elegido</span>
-        <h3>Impulso</h3><p class="precio">S/ 56.99<small>/mes · IGV incluido</small></p>
-        <ul><li>⚡ Chispa · 💡 Pulso · 🪐 Órbita</li><li>60 créditos cada 5 horas · 340 por semana</li><li>Sube PDF, Word, Excel y fotos (y toma fotos con la cámara)</li><li>Resumen de Mi día por correo y Biblioteca amplia</li><li>1 persona · hasta 3 dispositivos</li></ul>
-        <button class="boton principal" data-comprar="impulso">Elegir Impulso</button>
+        <h3>Plus</h3><p class="precio">S/ 56.99<small>/mes · IGV incluido</small></p>
+        <ul><li>⚡ Básico 1.1 · 💡 Intermedio 2.1 · 🪐 Pro 3.1</li><li>60 créditos cada 5 horas · 340 por semana</li><li>Sube PDF, Word, Excel y fotos (y toma fotos con la cámara)</li><li>Resumen de Mi día por correo y Biblioteca amplia</li><li>1 persona · hasta 3 dispositivos</li></ul>
+        <button class="boton principal" data-comprar="impulso">Elegir Plus</button>
       </article>
       <article class="tarjeta" data-plan="ultra">
         <h3>Ultra</h3><p class="precio">S/ 159.99<small>/mes · IGV incluido</small></p>
-        <ul><li><b>Para 2 personas</b>, cada una con su cuenta y espacio privado</li><li>Los 4 motores, incluido 🏔️ Cumbre (el más potente)</li><li>150 créditos cada 5 horas · 780 por semana (75 y 390 por persona si lo compartes)</li><li>Documentos largos y análisis</li><li>Mis proyectos con contraseña (10 chats cada uno) y ramas</li><li>Hasta 4 dispositivos (2 por persona)</li></ul>
+        <ul><li><b>Para 2 personas</b>, cada una con su cuenta y espacio privado</li><li>Los 4 niveles, incluido 🏔️ Ultra Pro 4.1 (el más potente)</li><li>150 créditos cada 5 horas · 780 por semana (75 y 390 por persona si lo compartes)</li><li>Documentos largos y análisis</li><li>Mis proyectos con contraseña (10 chats cada uno) y ramas</li><li>Hasta 4 dispositivos (2 por persona)</li></ul>
         <button class="boton principal" data-comprar="ultra">Elegir Ultra</button>
       </article>
     </div>
-    <p class="prueba-cinta oculto" id="prueba-planes">🎁 ¿Primera vez? <button class="boton principal" type="button" data-activar-prueba>Prueba Impulso 3 días gratis</button> <small>Una sola vez por persona. Sin tarjeta.</small></p>
-    <p class="nota">Cada mensaje gasta créditos según el motor: Chispa 1 · Pulso 2 · Órbita 10 · Cumbre 25. Cupos claros, sin sorpresas. Pago mensual por Yape; tu plan se activa cuando confirmamos el pago (normalmente el mismo día).</p>
+    <p class="prueba-cinta oculto" id="prueba-planes">🎁 ¿Primera vez? <button class="boton principal" type="button" data-activar-prueba>Prueba Plus 3 días gratis</button> <small>Una sola vez por persona. Sin tarjeta.</small></p>
+    <p class="nota">Cada mensaje gasta créditos según el nivel: Básico 1.1 1 · Intermedio 2.1 2 · Pro 3.1 10 · Ultra Pro 4.1 25. Cupos claros, sin sorpresas. Pago mensual por Yape; tu plan se activa cuando confirmamos el pago (normalmente el mismo día).</p>
   </div>
 </div>
 
@@ -386,7 +387,7 @@
     <p class="nota">No te decimos cuál es más inteligente. Te mostramos el precio, la moneda y lo que cada plan incluye, para que elijas con datos.</p>
     <div class="tabla-comp" role="table" aria-label="Comparativa de Elio, ChatGPT y Claude">
       <div class="fila cab" role="row"><span role="columnheader">Dato</span><span role="columnheader">Elio</span><span role="columnheader">ChatGPT Plus</span><span role="columnheader">Claude Pro</span></div>
-      <div class="fila" role="row"><span role="rowheader">Precio al mes</span><span><b>S/ 56.99</b><small>Impulso</small></span><span>US$ 20</span><span>US$ 20<small>US$ 17 al mes si pagas el año</small></span></div>
+      <div class="fila" role="row"><span role="rowheader">Precio al mes</span><span><b>S/ 56.99</b><small>Plus</small></span><span>US$ 20</span><span>US$ 20<small>US$ 17 al mes si pagas el año</small></span></div>
       <div class="fila" role="row"><span role="rowheader">Moneda e impuestos</span><span>Soles, IGV incluido</span><span class="unida">Dólares. Según tu país pueden sumarse impuestos, y tu banco aplica su tipo de cambio.</span></div>
       <div class="fila" role="row"><span role="rowheader">Plan gratis</span><span>Sí, Libre</span><span>Sí</span><span>Sí</span></div>
       <div class="fila" role="row"><span role="rowheader">Para 2 personas</span><span><b>Ultra S/ 159.99</b><small>al mes en total</small></span><span>Plan Business, desde 2 usuarios<small>precio en su web</small></span><span>Plan Team, desde 2 personas<small>US$ 25 por persona al mes</small></span></div>
@@ -432,7 +433,7 @@
     <h2 id="dispositivos-t">Mis dispositivos</h2>
     <p class="nota" id="disp-msg"></p>
     <div id="disp-lista" class="b-lista"></div>
-    <p class="nota">Tu plan permite <b id="disp-max">2</b> dispositivos con la sesión abierta (Libre 2 · Impulso 3 · Ultra 2 por persona). Cierra uno que ya no uses para abrir Elio en otro.</p>
+    <p class="nota">Tu plan permite <b id="disp-max">2</b> dispositivos con la sesión abierta (Libre 2 · Plus 3 · Ultra 2 por persona). Cierra uno que ya no uses para abrir Elio en otro.</p>
   </div>
 </div>
 
@@ -454,11 +455,11 @@
     <p id="mejora-msg" class="nota"></p>
     <ul class="mejora-lista">
       <li>⚡ <b>6 veces más créditos</b>: 60 cada 5 horas y 340 por semana</li>
-      <li>💡 Pulso y 🪐 Órbita cuando quieras</li>
+      <li>💡 Intermedio 2.1 y 🪐 Pro 3.1 cuando quieras</li>
       <li>📎 Sube PDF y fotos en el chat, dentro de tus créditos</li>
       <li>📚 Biblioteca amplia y resumen de Mi día por correo</li>
     </ul>
-    <div class="a-fila fin"><button class="boton" type="button" id="mejora-planes">Ver planes</button><button class="boton principal oculto" type="button" data-activar-prueba>Probar Impulso 3 días gratis</button></div>
+    <div class="a-fila fin"><button class="boton" type="button" id="mejora-planes">Ver planes</button><button class="boton principal oculto" type="button" data-activar-prueba>Probar Plus 3 días gratis</button></div>
     <p class="nota prueba-nota oculto" id="mejora-prueba-nota">Una sola vez por persona. Sin tarjeta. Al terminar vuelves a Libre, sin cobros.</p>
   </div>
 </div>
@@ -607,7 +608,7 @@
       <input id="md-texto" maxlength="300" placeholder="Ej.: pagar la luz el viernes" aria-label="Nueva tarea" autocomplete="off">
       <button class="boton principal" type="submit">Agregar</button>
     </form>
-    <label class="interruptor" id="md-correo-caja"><input type="checkbox" id="md-correo"><span><b>Resumen cada mañana a las 7:00 por correo (Impulso y Ultra)</b><small id="md-correo-nota">Tus tareas del día y los vencimientos de tu Biblioteca. Solo llega si ese día hay algo.</small></span></label>
+    <label class="interruptor" id="md-correo-caja"><input type="checkbox" id="md-correo"><span><b>Resumen cada mañana a las 7:00 por correo (Plus y Ultra)</b><small id="md-correo-nota">Tus tareas del día y los vencimientos de tu Biblioteca. Solo llega si ese día hay algo.</small></span></label>
     <div class="nota" id="md-cupo"></div>
     <div id="md-lista" class="md-lista"></div>
   </div>
@@ -730,7 +731,7 @@
       <li>Se usan para mejorar respuestas, temas y errores, y para entrenar mejoras propias de Elio.</li>
       <li>Se guardan 18 meses y se borran si borras tu cuenta. Nunca se venden ni se dan a otros para publicidad.</li>
       <li>No los usamos para perfilarte por salud, religión, política ni vida sexual.</li>
-      <li>En los planes de pago (Impulso y Ultra) no guardamos tus conversaciones para esto, salvo que tú lo actives.</li>
+      <li>En los planes de pago (Plus y Ultra) no guardamos tus conversaciones para esto, salvo que tú lo actives.</li>
     </ul>
     <form id="aviso-mejora-form">
       <label class="check"><input type="checkbox" id="aviso-mejora-ok"> Acepto este uso de mis conversaciones en el plan gratis. Tengo 14 años o más.</label>
@@ -747,8 +748,8 @@
     <h2 id="privacidad-t">Privacidad y mis datos</h2>
     <p class="nota">Tú decides. Elio nunca guarda datos sensibles (salud, religión, política, vida sexual, origen ni datos de menores) y lo que aprende se borra solo a los 12 meses.</p>
     <label class="interruptor"><input type="checkbox" id="p-aprende"><span><b>Que Elio aprenda mis intereses</b><small>Guarda etiquetas cortas (por ejemplo «bodega · ventas») para recomendarte mejor. Si lo apagas, se borra todo lo aprendido.</small></span></label>
-    <label class="interruptor" id="p-mejora-fila" hidden><input type="checkbox" id="p-mejora"><span><b>Ayúdanos a mejorar Elio</b><small>Opcional en Impulso y Ultra: guardamos tus conversaciones (sin claves ni datos bancarios) por 18 meses para mejorar Elio; el equipo puede revisarlas. Si lo apagas, se borran las que compartiste.</small></span></label>
-    <p class="nota" id="p-mejora-libre" hidden>Plan gratis: tus conversaciones se guardan y se usan para mejorar Elio (lo aceptaste al entrar). Si prefieres que no, pásate a Impulso o Ultra.</p>
+    <label class="interruptor" id="p-mejora-fila" hidden><input type="checkbox" id="p-mejora"><span><b>Ayúdanos a mejorar Elio</b><small>Opcional en Plus y Ultra: guardamos tus conversaciones (sin claves ni datos bancarios) por 18 meses para mejorar Elio; el equipo puede revisarlas. Si lo apagas, se borran las que compartiste.</small></span></label>
+    <p class="nota" id="p-mejora-libre" hidden>Plan gratis: tus conversaciones se guardan y se usan para mejorar Elio (lo aceptaste al entrar). Si prefieres que no, pásate a Plus o Ultra.</p>
     <label class="interruptor"><input type="checkbox" id="p-ofertas"><span><b>Recibir ofertas de FlexGo Group</b><small>Podremos escribirte sobre servicios que encajan con lo que buscas.</small></span></label>
     <h3>Lo que Elio recuerda de ti</h3>
     <label class="interruptor"><input type="checkbox" id="p-memoria"><span><b>Memoria de Elio</b><small>Elio anota datos útiles que le cuentas (a qué te dedicas, tu ciudad, cómo prefieres que te responda) y te avisa cada vez con «📌 Recordé». También puedes decirle «recuerda que…» u «olvida que…». Nunca guarda salud, dinero personal, documentos, claves ni datos de otras personas, y no usa los chats de proyectos privados. Si la apagas, se borra todo lo recordado.</small></span></label>
@@ -809,6 +810,6 @@
 
 <div id="toast" role="status"></div>
 <script src="config.js?v=1"></script>
-<script type="module" src="app.js?v=55"></script>
+<script type="module" src="app.js?v=56"></script>
 </body>
 </html>
