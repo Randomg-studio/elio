@@ -1395,20 +1395,6 @@ function crearImagenDirecto(prompt, d) {
   })();
   return d;
 }
-// Burbuja del botón «Crear imagen» del menú: un campo para describir y un solo botón
-function armarTarjetaImagen(prompt) {
-  const d = document.createElement('div'); d.className = 'tarjeta-img';
-  d.innerHTML = '<div class="ti-cab">🎨 Crear imagen</div>'
-    + '<textarea class="ti-prompt" rows="3" maxlength="1000" aria-label="Describe tu imagen" placeholder="Describe la imagen que quieres (ej.: una bodega de barrio al atardecer, con luz natural)"></textarea>'
-    + '<div class="ti-botones"><button type="button" class="boton principal ti-crear">Crear</button></div>';
-  const q = d.querySelector('.ti-prompt'); q.value = prompt || '';
-  d.querySelector('.ti-crear').onclick = () => {
-    const texto = q.value.trim();
-    if (texto.length < 4) return toast('Cuéntame qué imagen quieres crear.');
-    crearImagenDirecto(texto, d);
-  };
-  return d;
-}
 async function descargarImagen(url, id) {
   try {
     const blob = await (await fetch(url)).blob();
@@ -1416,15 +1402,6 @@ async function descargarImagen(url, id) {
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   } catch { window.open(url, '_blank', 'noopener'); }
 }
-async function abrirCrearImagen() {
-  if (!E.sesion && !DEMO) return pedirCuenta('Crea tu cuenta gratis para hacer imágenes.');
-  cerrarLateral();
-  $('#vacio').classList.add('oculto'); document.body.classList.remove('vacio');
-  await refrescarUso();
-  const b = burbujaElio(); b.tarjeta(armarTarjetaImagen('')); abajo();
-}
-$('#m-imagen').addEventListener('click', abrirCrearImagen);
-if (!IMAGENES_ON) $('#m-imagen').hidden = true;   // las imágenes se encienden en config.js (IMAGENES: true) cuando exista la clave del servidor
 
 // ---------- Encuesta (una sola vez, se puede cerrar) ----------
 function contarParaEncuesta() {
