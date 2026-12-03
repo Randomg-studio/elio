@@ -8,6 +8,7 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const CFG = window.ELIO_CONFIG || {};
 try { const p = new URLSearchParams(location.search).get('pedir'); if (p) localStorage.setItem('elio-pedir', p.slice(0, 80)); } catch {}
 const MEJORA_VERSION = '2026-11-27';   // versión del aviso «guardamos tus conversaciones para mejorar Elio» (plan Libre)
+const IMAGENES_ON = !!CFG.IMAGENES;
 const DEMO = !CFG.SUPABASE_URL && location.hostname === 'localhost' && location.search.includes('demo');
 const VOLVER = location.hostname === 'localhost' ? location.origin + '/' : CFG.SITIO;
 const PRECIOS = { impulso: 56.99, ultra: 159.99 };   // con IGV incluido
@@ -357,7 +358,11 @@ function burbujaElio() {
   return {
     pintar(t, final, mid) {
       cuerpo.innerHTML = md(t);
-      cuerpo.querySelectorAll('a').forEach((a) => { a.target = '_blank'; a.rel = 'noopener noreferrer nofollow'; });
+      cuerpo.querySelectorAll('a').forEach((a) => {
+        a.target = '_blank'; a.rel = 'noopener noreferrer nofollow';
+        // Mientras Elio escribe, los enlaces no se pueden tocar: se activan al terminar, después de la revisión de seguridad
+        if (!final) { a.removeAttribute('href'); a.classList.add('enlace-espera'); a.title = 'El enlace se activa cuando Elio termina de escribir'; }
+      });
       if (final) {
         const acc = document.createElement('div'); acc.className = 'acciones';
         acc.innerHTML = '<button data-a="copiar">📋 Copiar</button>';
@@ -1250,7 +1255,7 @@ function listaCupos() {
     l.push({ id: 'v', nombre: 'Créditos (5 horas)', usado: c.ventana_usado, max: c.ventana_max, renueva: c.ventana_renueva, pie: c.ventana_renueva ? `Se renuevan a las ${horaLima(c.ventana_renueva)}` : 'Ventana libre' });
     l.push({ id: 's', nombre: 'Créditos de esta semana', usado: c.semana_usado, max: c.semana_max, renueva: c.semana_renueva, pie: renuevaLunes(c.semana_renueva) });
   }
-  if (im) {
+  if (im && IMAGENES_ON) {
     l.push({ id: 'id', nombre: 'Imágenes hoy', usado: im.dia.usadas, max: im.dia.tope, renueva: im.dia.renueva, pie: `Se renueva a las ${horaLima(im.dia.renueva)}` });
     l.push({ id: 'is', nombre: 'Imágenes esta semana', usado: im.semana.usadas, max: im.semana.tope, renueva: im.semana.renueva, pie: renuevaLunes(im.semana.renueva) });
     if (im.alta?.tope > 0) l.push({ id: 'ia', nombre: 'En calidad alta', usado: im.alta.usadas, max: im.alta.tope, renueva: im.alta.renueva, pie: renuevaLunes(im.alta.renueva) });
@@ -1390,6 +1395,7 @@ async function abrirCrearImagen() {
   const b = burbujaElio(); b.tarjeta(armarTarjetaImagen('', E.imagenes)); abajo();
 }
 $('#m-imagen').addEventListener('click', abrirCrearImagen);
+if (!IMAGENES_ON) $('#m-imagen').hidden = true;   // las imágenes se encienden en config.js (IMAGENES: true) cuando exista la clave del servidor
 
 // ---------- Encuesta (una sola vez, se puede cerrar) ----------
 function contarParaEncuesta() {

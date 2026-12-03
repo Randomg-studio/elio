@@ -618,3 +618,4 @@ body.es-invitado .enc-vincular{display:none}
 .uso-cuerpo{display:grid;gap:12px;margin-top:10px;font-size:14px}
 .uso-cuerpo .cupo .b{height:6px}
 .valorar button.on{background:rgba(255,255,255,.14);border-radius:8px}
+.cuerpo a.enlace-espera{text-decoration:underline dotted;cursor:default;opacity:.85}
