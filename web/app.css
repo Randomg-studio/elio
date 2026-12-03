@@ -619,3 +619,20 @@ body.es-invitado .enc-vincular{display:none}
 .uso-cuerpo .cupo .b{height:6px}
 .valorar button.on{background:rgba(255,255,255,.14);border-radius:8px}
 .cuerpo a.enlace-espera{text-decoration:underline dotted;cursor:default;opacity:.85}
+
+/* Crear imagen: espera animada tipo aurora (solo CSS) y aparición nítida */
+.ti-espera{max-width:512px}
+.ti-cuadro{width:100%;max-width:512px;aspect-ratio:1/1;border-radius:14px;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;background:linear-gradient(120deg,#0756D8,#00C6EB,#22e4ff,#102449,#0756D8);background-size:300% 300%;animation:ti-aurora 6s ease-in-out infinite;filter:blur(0)}
+.ti-cuadro::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.28),transparent 55%),radial-gradient(circle at 70% 75%,rgba(34,228,255,.35),transparent 50%);filter:blur(24px);animation:ti-flota 7s ease-in-out infinite alternate}
+.ti-cuadro span{position:relative;font-weight:700;color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.45)}
+.ti-paso{margin:8px 0 0}
+@keyframes ti-aurora{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+@keyframes ti-flota{from{transform:translate(-8%,-6%) scale(1)}to{transform:translate(8%,6%) scale(1.15)}}
+.ti-nueva{animation:ti-nitida 1.1s ease-out both}
+@keyframes ti-nitida{from{filter:blur(22px);opacity:.2;transform:scale(1.02)}to{filter:blur(0);opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){
+  .ti-cuadro{animation:none;background-size:100% 100%}
+  .ti-cuadro::before{animation:none}
+  .ti-nueva{animation:ti-fundido .3s ease-out both}
+  @keyframes ti-fundido{from{opacity:0}to{opacity:1}}
+}
