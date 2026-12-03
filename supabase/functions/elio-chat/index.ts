@@ -159,6 +159,59 @@ function revisarSalida(t: string): { texto: string; cambio: boolean; codigo: str
   const r = taparSecretos(t).texto.replace(AUTOR_IA, (m) => (/^\s/.test(m) ? " " : "") + "Soy Elio, el asistente de inteligencia artificial de FlexGo Group.");
   return { texto: r, cambio: r !== t, codigo: "OUTPUT_BLOCK" };
 }
+// Escudo de enlaces en la SALIDA de la IA (fase 2): lo peligroso se tapa antes de guardar y se repinta en la web (evento «saneado»).
+// Va con quien: null para que la salida de la IA NUNCA cuente para la pausa de la persona. Si el escudo no responde, no se toca nada.
+const ENLACE_BLOQUEADO_TXT = "[enlace bloqueado por seguridad]";
+const ENLACE_SIN_VERIFICAR_TXT = "[enlace no verificado]";
+const hostDe = (u: string) => u.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/^[^\/?#]*@/, "").split(/[\/?#:]/)[0].toLowerCase().replace(/\.+$/, "").replace(/^www\d?\./, "");
+const enlacesDe = (t: string) => [...new Set([...(t.match(ENLACE_LOCAL) ?? []), ...(t.match(ENLACE_AMPLIO) ?? [])].map((x) => x.replace(/[.,;:!?]+$/, "")).filter(Boolean))];
+// Revisa los enlaces por trozos de hasta 4000 letras (máximo 5 trozos). Lo que queda después queda «sin verificar».
+// Si el texto completo sale peligroso, revisa cada host por separado (máximo 20) y tapa los peligrosos; si ninguno sale
+// peligroso por separado, tapa todos (el escudo puede nombrar el dominio imitado y no el falso). Si el escudo no responde, no se toca nada.
+async function dominiosPeligrosos(enlaces: string[]): Promise<{ malos: string[]; sinVerificar: string[] }> {
+  const vacio = { malos: [] as string[], sinVerificar: [] as string[] };
+  try {
+    if (!enlaces.length) return vacio;
+    const trozos: string[][] = [[]];
+    let largo = 0;
+    const enTrozo: string[][] = [[]];   // hosts de cada trozo
+    const sinVer = new Set<string>();
+    for (const en of enlaces) {
+      const h = hostDe(en);
+      const linea = (h ? en + "\n" + h : en).slice(0, 4000);
+      if (largo + linea.length + 1 > 4000 && trozos[trozos.length - 1].length) { trozos.push([]); enTrozo.push([]); largo = 0; }
+      if (trozos.length > 5) { if (h) sinVer.add(h); continue; }
+      trozos[trozos.length - 1].push(linea); enTrozo[trozos.length - 1].push(h); largo += linea.length + 1;
+    }
+    const usables = trozos.slice(0, 5);
+    const veredictos = await Promise.all(usables.map((t) => escudoRevisar(t.join("\n"), { producto: "elio", quien: null, clave: Deno.env.get("ESCUDO_CLAVE") })));
+    const hosts = [...new Set(enTrozo.slice(0, 5).flat().filter(Boolean))];
+    for (const h of [...sinVer]) if (hosts.includes(h)) sinVer.delete(h);
+    const peligro = veredictos.filter((v) => v.nivel === "peligroso");
+    if (!peligro.length) return { malos: [], sinVerificar: [...sinVer] };
+    const revisar = hosts.slice(0, 20);
+    const resto = hosts.slice(20);
+    const sueltos = await Promise.all(revisar.map((h) => escudoRevisar(h, { producto: "elio", quien: null, clave: Deno.env.get("ESCUDO_CLAVE") })));
+    const malos = new Set(revisar.filter((_h, i) => sueltos[i].nivel === "peligroso"));
+    for (const v of peligro) for (const d of v.dominios) malos.add(d.toLowerCase().replace(/\.+$/, "").replace(/^www\d?\./, ""));
+    if (!malos.size) return { malos: hosts, sinVerificar: [...sinVer] };   // lado seguro: se tapan todos
+    return { malos: [...malos], sinVerificar: [...sinVer, ...resto.filter((h) => !malos.has(h))] };
+  } catch (_) { return vacio; }
+}
+const esDeDominio = (url: string, doms: string[]) => { const h = hostDe(url); return !!h && doms.some((d) => h === d || h.endsWith("." + d)); };
+// Cambia por «[enlace bloqueado por seguridad]» cada enlace de esos dominios y por «[enlace no verificado]» los que no se pudieron revisar.
+function taparEnlaces(t: string, malos: string[], sinVer: string[]): string {
+  const marca = (u: string, m: string) => esDeDominio(u, malos) ? ENLACE_BLOQUEADO_TXT : esDeDominio(u, sinVer) ? ENLACE_SIN_VERIFICAR_TXT : m;
+  const md = t.replace(/\[([^\]]*)\]\(\s*([^)\s]+)[^)]*\)/g, (m, _a, u) => marca(u, m));
+  return md.replace(ENLACE_LOCAL, (m) => marca(m, m)).replace(ENLACE_AMPLIO, (m) => marca(m, m));
+}
+async function escudoSalida(texto: string): Promise<{ texto: string; dominios: string[] } | null> {
+  if (!texto || !pareceEnlace(texto)) return null;
+  const r = await dominiosPeligrosos(enlacesDe(texto));
+  if (!r.malos.length && !r.sinVerificar.length) return null;
+  const nuevo = taparEnlaces(texto, r.malos, r.sinVerificar);
+  return nuevo === texto ? null : { texto: nuevo, dominios: r.malos };
+}
 // Aprendizaje anónimo (SQL 24): solo la CATEGORÍA del tema (nunca el texto) y contadores de errores y topes, sin persona.
 const CATEGORIAS: [string, RegExp][] = [
   ["programacion", /\b(c[oó]digo|programa|python|javascript|html|css|sql|excel|f[oó]rmula|macro|api|error de|bug)\b/i],
@@ -612,6 +665,8 @@ async function conClaude(motor: Motor, mensajes: Msg[], extra: string, alTexto: 
 const IMAGEN_FUERTE = /\b(dib[uú]ja(me)?|haz(me)? (una )?(imagen|ilustraci[oó]n|foto|logo|dibujo)|genera(me)? (una )?(imagen|foto|ilustraci[oó]n)|crea(me)? (una )?(imagen|ilustraci[oó]n|foto|logo|dibujo))\b/i;
 const IMAGEN_DEBIL = /\b(imagen(es)?|foto(s)?|logo(s)?|dibujo(s)?|ilustraci[oó]n|ilustraciones|afiche(s)?|portada(s)?)\b/i;
 // esLibre: solo se consulta si hay que llamar a la IA barata (para sumar su costo real al gasto del día)
+// El «jefe» de imágenes solo se enciende cuando el dueño guarda la clave del generador (sin ella, Elio sigue como antes).
+const IMAGENES_ON = !!Deno.env.get("OPENAI_API_KEY");
 async function quiereImagen(t: string, esLibre?: () => Promise<boolean>): Promise<boolean> {
   if (IMAGEN_FUERTE.test(t)) return true;
   if (!esLibre || t.length > 200 || !IMAGEN_DEBIL.test(t)) return false;
@@ -679,7 +734,7 @@ Deno.serve(async (req) => {
   // ---------- Invitado: 4 preguntas sin cuenta ----------
   if (!user) {
     if (cuerpo.adjunto) return json(c, 401, { mensaje: "Crea tu cuenta gratis para subir archivos.", codigo: "registro" });
-    if (texto && !crisis && await quiereImagen(texto)) return json(c, 401, { mensaje: "Crea tu cuenta gratis para hacer imágenes.", codigo: "registro" });
+    if (IMAGENES_ON && texto && !crisis && await quiereImagen(texto)) return json(c, 401, { mensaje: "Crea tu cuenta gratis para hacer imágenes.", codigo: "registro" });
     if (gasto && Number(gasto.libre_usd) >= TOPE_LIBRE)
       return json(c, 503, { mensaje: "Las preguntas gratis de hoy se agotaron. Crea tu cuenta y vuelve mañana.", codigo: "registro" });
     const ip = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "sin-ip";
@@ -740,6 +795,8 @@ Deno.serve(async (req) => {
           catch (e) { if (respuesta) throw e; console.warn("respaldo Claude:", String(e)); costo = (await conClaude("chispa", mensajes, extra, alTexto)).costo; }
           const limpia = revisarSalida(respuesta);
           if (limpia.cambio) { enviar({ tipo: "saneado", t: limpia.texto }); await evento(null, "invitado", limpia.codigo, "chispa"); }
+          const escS = await escudoSalida(limpia.cambio ? limpia.texto : respuesta);   // enlaces peligrosos en la salida
+          if (escS) { enviar({ tipo: "saneado", t: escS.texto }); await evento(null, "invitado", "ENLACE_BLOQUEADO", "chispa", "salida|" + escS.dominios.join(",")); }
           await admin.rpc("elio_sumar_gasto", { costo, es_libre: true });
           await admin.rpc("elio_anotar_consumo", { u: null, m: "chispa", f: "invitado", costo });
           enviar({ tipo: "invitado", restantes: Math.max(0, INVITADO_MAX - reserva[0]) });
@@ -759,7 +816,7 @@ Deno.serve(async (req) => {
   const { data: dispOk } = await admin.rpc("elio_dispositivo_ok", { u: user.id, dispositivo: req.headers.get("x-elio-dispositivo") ?? "" });
   if (!dispOk) return json(c, 401, { mensaje: "Este dispositivo no está activo en tu cuenta. Recarga la página o revisa «Mis dispositivos».", codigo: "dispositivo" });
   // El «jefe»: si pide crear una imagen, la web muestra su tarjeta y la crea elio-agente (no gasta créditos del chat)
-  if (texto && !cuerpo.adjunto && !cuerpo.documento && !crisis && await quiereImagen(texto, async () => ((await admin.rpc("elio_plan", { u: user.id })).data ?? "libre") === "libre")) {
+  if (IMAGENES_ON && texto && !cuerpo.adjunto && !cuerpo.documento && !crisis && await quiereImagen(texto, async () => ((await admin.rpc("elio_plan", { u: user.id })).data ?? "libre") === "libre")) {
     const { data: cupoImg } = await admin.rpc("elio_cupo_imagen", { u: user.id });
     return json(c, 200, { ruta: "imagen", prompt: texto, imagenes: cupoImg });
   }
@@ -959,6 +1016,13 @@ Deno.serve(async (req) => {
         } else {
           ({ costo, parada } = await conClaude(motor, mensajes, extraFinal, alTexto, herramientas, web));
           if (web?.fuentes.length) {   // fuentes reales que devolvió la búsqueda (nunca inventadas)
+            const malas = await dominiosPeligrosos(web.fuentes.map((f) => f.url));   // escudo: fuera las de dominios peligrosos
+            if (malas.malos.length || malas.sinVerificar.length) {
+              web.fuentes = web.fuentes.filter((f) => !esDeDominio(f.url, malas.malos) && !esDeDominio(f.url, malas.sinVerificar));
+              await evento(user.id, "chat", "ENLACE_BLOQUEADO", motor, "salida|fuentes|" + malas.malos.join(","));
+            }
+          }
+          if (web?.fuentes.length) {
             alTexto("\n\n**Fuentes:**\n" + web.fuentes.slice(0, 6).map((f) => `- [${f.titulo.replace(/[\[\]]/g, "")}](${f.url})`).join("\n"));
             metrica(plan, motor, "tema", "busqueda_web");
           }
@@ -967,6 +1031,8 @@ Deno.serve(async (req) => {
         if (parada === "max_tokens") enviar({ tipo: "aviso", t: "La respuesta llegó al límite de largo. Escribe «continúa» para seguir." });
         const limpia = revisarSalida(respuesta);   // salida: canario o secretos → se tapa antes de guardar y se repinta
         if (limpia.cambio) { respuesta = limpia.texto; enviar({ tipo: "saneado", t: limpia.texto }); await evento(user.id, "chat", limpia.codigo, motor); }
+        const escS = await escudoSalida(respuesta);   // escudo de enlaces en la salida: antes de guardar; la web repinta con «saneado»
+        if (escS) { respuesta = escS.texto; enviar({ tipo: "saneado", t: escS.texto }); await evento(user.id, "chat", "ENLACE_BLOQUEADO", motor, "salida|" + escS.dominios.join(",")); }
         const { data: guardados } = await admin.from("mensajes").insert([
           { conversacion: convId, usuario: user.id, rol: "user", contenido: texto || (docNuevo ? `(documento: ${docNuevo.nombre})` : "(archivo)"), nivel, adjunto: docNuevo?.nombre ?? cuerpo.adjunto?.nombre ?? null },
           { conversacion: convId, usuario: user.id, rol: "assistant", contenido: respuesta || "…", nivel, motor },

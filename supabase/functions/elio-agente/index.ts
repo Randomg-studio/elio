@@ -167,6 +167,59 @@ async function escudoRevisar(texto: string, o: OpcionesEscudo): Promise<Veredict
     clearTimeout(reloj);
   }
 }
+// Escudo de enlaces en la SALIDA de la IA (fase 2): lo peligroso se tapa antes de guardar y se repinta en la web (evento «saneado»).
+// Va con quien: null para que la salida de la IA NUNCA cuente para la pausa de la persona. Si el escudo no responde, no se toca nada.
+const ENLACE_BLOQUEADO_TXT = "[enlace bloqueado por seguridad]";
+const ENLACE_SIN_VERIFICAR_TXT = "[enlace no verificado]";
+const hostDe = (u: string) => u.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/^[^\/?#]*@/, "").split(/[\/?#:]/)[0].toLowerCase().replace(/\.+$/, "").replace(/^www\d?\./, "");
+const enlacesDe = (t: string) => [...new Set([...(t.match(ENLACE_LOCAL) ?? []), ...(t.match(ENLACE_AMPLIO) ?? [])].map((x) => x.replace(/[.,;:!?]+$/, "")).filter(Boolean))];
+// Revisa los enlaces por trozos de hasta 4000 letras (máximo 5 trozos). Lo que queda después queda «sin verificar».
+// Si el texto completo sale peligroso, revisa cada host por separado (máximo 20) y tapa los peligrosos; si ninguno sale
+// peligroso por separado, tapa todos (el escudo puede nombrar el dominio imitado y no el falso). Si el escudo no responde, no se toca nada.
+async function dominiosPeligrosos(enlaces: string[]): Promise<{ malos: string[]; sinVerificar: string[] }> {
+  const vacio = { malos: [] as string[], sinVerificar: [] as string[] };
+  try {
+    if (!enlaces.length) return vacio;
+    const trozos: string[][] = [[]];
+    let largo = 0;
+    const enTrozo: string[][] = [[]];   // hosts de cada trozo
+    const sinVer = new Set<string>();
+    for (const en of enlaces) {
+      const h = hostDe(en);
+      const linea = (h ? en + "\n" + h : en).slice(0, 4000);
+      if (largo + linea.length + 1 > 4000 && trozos[trozos.length - 1].length) { trozos.push([]); enTrozo.push([]); largo = 0; }
+      if (trozos.length > 5) { if (h) sinVer.add(h); continue; }
+      trozos[trozos.length - 1].push(linea); enTrozo[trozos.length - 1].push(h); largo += linea.length + 1;
+    }
+    const usables = trozos.slice(0, 5);
+    const veredictos = await Promise.all(usables.map((t) => escudoRevisar(t.join("\n"), { producto: "elio", quien: null, clave: Deno.env.get("ESCUDO_CLAVE") })));
+    const hosts = [...new Set(enTrozo.slice(0, 5).flat().filter(Boolean))];
+    for (const h of [...sinVer]) if (hosts.includes(h)) sinVer.delete(h);
+    const peligro = veredictos.filter((v) => v.nivel === "peligroso");
+    if (!peligro.length) return { malos: [], sinVerificar: [...sinVer] };
+    const revisar = hosts.slice(0, 20);
+    const resto = hosts.slice(20);
+    const sueltos = await Promise.all(revisar.map((h) => escudoRevisar(h, { producto: "elio", quien: null, clave: Deno.env.get("ESCUDO_CLAVE") })));
+    const malos = new Set(revisar.filter((_h, i) => sueltos[i].nivel === "peligroso"));
+    for (const v of peligro) for (const d of v.dominios) malos.add(d.toLowerCase().replace(/\.+$/, "").replace(/^www\d?\./, ""));
+    if (!malos.size) return { malos: hosts, sinVerificar: [...sinVer] };   // lado seguro: se tapan todos
+    return { malos: [...malos], sinVerificar: [...sinVer, ...resto.filter((h) => !malos.has(h))] };
+  } catch (_) { return vacio; }
+}
+const esDeDominio = (url: string, doms: string[]) => { const h = hostDe(url); return !!h && doms.some((d) => h === d || h.endsWith("." + d)); };
+// Cambia por «[enlace bloqueado por seguridad]» cada enlace de esos dominios y por «[enlace no verificado]» los que no se pudieron revisar.
+function taparEnlaces(t: string, malos: string[], sinVer: string[]): string {
+  const marca = (u: string, m: string) => esDeDominio(u, malos) ? ENLACE_BLOQUEADO_TXT : esDeDominio(u, sinVer) ? ENLACE_SIN_VERIFICAR_TXT : m;
+  const md = t.replace(/\[([^\]]*)\]\(\s*([^)\s]+)[^)]*\)/g, (m, _a, u) => marca(u, m));
+  return md.replace(ENLACE_LOCAL, (m) => marca(m, m)).replace(ENLACE_AMPLIO, (m) => marca(m, m));
+}
+async function escudoSalida(texto: string): Promise<{ texto: string; dominios: string[] } | null> {
+  if (!texto || !pareceEnlace(texto)) return null;
+  const r = await dominiosPeligrosos(enlacesDe(texto));
+  if (!r.malos.length && !r.sinVerificar.length) return null;
+  const nuevo = taparEnlaces(texto, r.malos, r.sinVerificar);
+  return nuevo === texto ? null : { texto: nuevo, dominios: r.malos };
+}
 
 Deno.serve(async (req) => {
   const c = cors(req.headers.get("origin"));
@@ -409,11 +462,21 @@ async function investigar(c: Record<string, string>, usuario: string, b: { pregu
           break;
         }
         enviar({ tipo: "paso", paso: "escribiendo" });
-        const informe = sinEnlaces(limpiar(texto)).replace(/\n{3,}/g, "\n\n").trim().slice(0, 20000);
+        let informe = sinEnlaces(limpiar(texto)).replace(/\n{3,}/g, "\n\n").trim().slice(0, 20000);
         if (informe.length < 80) throw new Error("informe corto");
-        const usadas = fuentes.filter((_f, i) => informe.includes(`[${i + 1}]`));
+        // Escudo de enlaces en la salida (quien: null, no cuenta para la pausa). Si no responde, todo queda como está.
+        const malasF = await dominiosPeligrosos(fuentes.map((f) => f.url));
+        const fueraF = (u: string) => esDeDominio(u, malasF.malos) || esDeDominio(u, malasF.sinVerificar);
+        const fuentesOk = fuentes.map((f, i) => ({ n: i + 1, ...f })).filter((f) => !fueraF(f.url));
+        for (const f of fuentes.map((f, i) => ({ n: i + 1, ...f })).filter((f) => fueraF(f.url))) informe = informe.split(`[${f.n}]`).join("");
+        const escI = await escudoSalida(informe);
+        if (escI) informe = escI.texto;
+        if (malasF.malos.length || escI) {
+          try { await admin.from("eventos_seguridad").insert({ usuario: usuario, flujo: "agente", codigo: "ENLACE_BLOQUEADO", detalle: ("salida|" + [...new Set([...malasF.malos, ...(escI?.dominios ?? [])])].join(",")).slice(0, 80) }); } catch (_) { /* el registro nunca corta la tarea */ }
+        }
+        const usadas = fuentesOk.filter((f) => informe.includes(`[${f.n}]`));
         const creditos = Math.min(max, Math.max(10, Math.ceil(costo / CREDITO_USD)));
-        const resultado = { pregunta, profundidad: prof, informe, fuentes: fuentes.map((f, i) => ({ n: i + 1, ...f, citada: informe.includes(`[${i + 1}]`) })), busquedas: hechas };
+        const resultado = { pregunta, profundidad: prof, informe, fuentes: fuentesOk.map((f) => ({ ...f, citada: informe.includes(`[${f.n}]`) })), busquedas: hechas };
         await admin.from("tareas_agente").update({ estado: "listo", resultado, creditos }).eq("id", tareaId);
         await admin.rpc("elio_cobrar_consumo", { c: consumoId, costo, creditos });
         await admin.rpc("elio_sumar_uso", { u: usuario, nivel: "costo", costo, es_libre: false });

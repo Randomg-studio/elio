@@ -39,6 +39,80 @@ function taparSecretos(texto: string): { texto: string; hallados: Hallazgo[] } {
 const CRISIS = /\b(suicid|quitarme la vida|matarme|me quiero morir|quiero morir|hacerme da[ñn]o|autolesi|cortarme las venas|no quiero vivir|acabar con mi vida)/i;
 const AUTOR_IA = /[^.\n]*\b(soy|estoy (?:basad[oa]|construid[oa]|hech[oa]|entrenad[oa])|funciono|uso el modelo|mi modelo|i am|i'm|based on|powered by)\b[^.\n]{0,60}\b(anthropic|claude|haiku|sonnet|opus|gemini|openai|chatgpt|gpt-?\d|llama|mistral)\b[^.\n]*\.?/gi;
 const limpiar = (t: string) => taparSecretos(String(t ?? "")).texto.replace(AUTOR_IA, "").trim();
+// ===== Escudo de enlaces R-219 (copia de supabase/functions/_compartido/escudo.ts; reglas y lista en Logrin) =====
+type NivelEscudo = "limpio" | "sospechoso" | "peligroso" | "pausado";
+type Veredicto = {
+  nivel: NivelEscudo;
+  motivos: string[];
+  dominios: string[];
+  texto_seguro: string | null;
+  respuesta: string | null;
+  pausar: boolean;
+  pausado_hasta: string | null;
+};
+type OpcionesEscudo = {
+  producto: "elio" | "normago" | "creago" | "kivo-web" | "kivo-whatsapp";
+  quien?: string | null;
+  clave: string | undefined;
+  url?: string;
+  timeoutMs?: number;
+  fetchFn?: typeof fetch;
+};
+
+const URL_ESCUDO = "https://owtweebqlmoarbsvtiau.supabase.co/functions/v1/escudo-enlaces";
+// Algo con pinta de enlace: esquema, www., o palabra.palabra seguida de extensión de 2+ letras.
+// También una IP suelta (192.168.1.5/app) y dominios con letras de otros alfabetos (yаpe.com con «а» cirílica).
+const PARECE_ENLACE = /(?:[a-z][a-z0-9+.-]{1,9}:\/\/|www\d?\.|[^\s.。．｡][.。．｡][a-z]{2,}(?:[\/?#]|\b)|\d{1,3}(?:\.\d{1,3}){3})/i;
+const ENLACE_LOCAL = /(?:[a-z][a-z0-9+.-]{1,9}:\/\/|www\d?\.)[^\s<>"'`(){}\[\]]+|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\/[^\s<>"'`(){}\[\]]*/gi;
+// Respaldo (guardián 30-nov): sin escudo, también se tapan dominios sueltos como «estafa.top/x» o «yape。com», no solo http:// y www.
+const ENLACE_AMPLIO = /(?<![^\s<>"'`(){}\[\]])[^\s<>"'`(){}\[\]@]+[.。．｡][a-z]{2,24}(?:[\/?#:][^\s<>"'`(){}\[\]]*)?(?=$|[\s<>"'`(){}\[\],;:!?.])/gi;
+const cache = new Map<string, { v: Veredicto; hasta: number }>();
+
+function pareceEnlace(texto: string): boolean {
+  return PARECE_ENLACE.test(String(texto ?? ""));
+}
+
+async function escudoRevisar(texto: string, o: OpcionesEscudo): Promise<Veredicto> {
+  const t = String(texto ?? "");
+  if (!pareceEnlace(t)) {
+    return { nivel: "limpio", motivos: [], dominios: [], texto_seguro: t, respuesta: null, pausar: false, pausado_hasta: null };
+  }
+  const clave = `${o.producto}|${o.quien ?? ""}|${t}`;
+  const hit = cache.get(clave);
+  if (hit && hit.hasta > Date.now()) return hit.v;
+
+  const ctrl = new AbortController();
+  const reloj = setTimeout(() => ctrl.abort(), o.timeoutMs ?? 1500);
+  try {
+    if (!o.clave) throw new Error("sin clave");
+    const r = await (o.fetchFn ?? fetch)(o.url ?? URL_ESCUDO, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-escudo-clave": o.clave },
+      body: JSON.stringify({ texto: t, producto: o.producto, quien: o.quien ?? null }),
+      signal: ctrl.signal,
+    });
+    if (!r.ok) throw new Error(`escudo ${r.status}`);
+    const v = (await r.json()) as Veredicto;
+    if (v.nivel === "limpio" || v.nivel === "sospechoso") {
+      cache.set(clave, { v, hasta: Date.now() + 5 * 60_000 });
+      if (cache.size > 500) cache.delete(cache.keys().next().value as string);
+    }
+    return v;
+  } catch (_) {
+    // Modo seguro: sin escudo, ningún enlace se abre ni se procesa, pero la persona igual recibe respuesta.
+    return {
+      nivel: "sospechoso",
+      motivos: ["escudo no disponible"],
+      dominios: [],
+      texto_seguro: t.replace(ENLACE_LOCAL, "[enlace no verificado]").replace(ENLACE_AMPLIO, "[enlace no verificado]"),
+      respuesta: null,
+      pausar: false,
+      pausado_hasta: null,
+    };
+  } finally {
+    clearTimeout(reloj);
+  }
+}
 
 type Plan = "libre" | "impulso" | "ultra";
 const CREDITO_USD = 0.0025;
@@ -89,6 +163,27 @@ function cors(origen: string | null): Record<string, string> {
 }
 const json = (c: Record<string, string>, status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...c, "Content-Type": "application/json" } });
 const hoyLima = () => new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" })).toISOString().slice(0, 10);
+async function evento(usuario: string | null, flujo: string, codigo: string, motor?: string, detalle?: string) {
+  try { await admin.from("eventos_seguridad").insert({ usuario, flujo, codigo, motor: motor ?? null, detalle: detalle?.slice(0, 80) ?? null }); } catch (_) { /* el registro nunca corta la función */ }
+}
+// Escudo de enlaces (R-219): tope antes del escudo y revisión de cada campo libre. Devuelve la respuesta de error o los textos seguros.
+async function escudoCampos(c: Record<string, string>, uid: string, campos: string[]): Promise<{ resp: Response } | { textos: string[] }> {
+  const textos = [...campos];
+  if (!textos.some((t) => pareceEnlace(t))) return { textos };
+  const { data: sol, error: errEsc } = await admin.rpc("elio_abrir_solicitud", { k: "esc:" + uid, max_simultaneas: 3, max_minuto: 30 });
+  if (errEsc) return { resp: json(c, 429, { mensaje: "Estás enviando muchos pedidos seguidos. Espera un momento y vuelve a intentar.", codigo: "rafaga" }) };
+  await admin.rpc("elio_cerrar_solicitud", { s: sol });
+  for (let i = 0; i < textos.length; i++) {
+    if (!pareceEnlace(textos[i])) continue;
+    const esc = await escudoRevisar(textos[i], { producto: "elio", quien: uid, clave: Deno.env.get("ESCUDO_CLAVE") });
+    if (esc.nivel === "peligroso" || esc.nivel === "pausado") {
+      await evento(uid, "agente", "ENLACE_BLOQUEADO", undefined, `${esc.motivos[0] ?? esc.nivel}|${esc.dominios.join(",")}`);
+      return { resp: json(c, 400, { mensaje: esc.respuesta || "Por seguridad no abro ese enlace.", codigo: "enlace" }) };
+    }
+    textos[i] = esc.texto_seguro ?? textos[i];
+  }
+  return { textos };
+}
 
 async function llamar(m: typeof HAIKU, sistema: string, usuario: string, maxTokens: number, effort: "low" | "medium" = "low") {
   const r = await anthropic.messages.create({ model: m.model, max_tokens: maxTokens, output_config: { effort }, system: COMUN + "\n\n" + sistema, messages: [{ role: "user", content: usuario }] });
@@ -114,10 +209,17 @@ Deno.serve(async (req) => {
   let cuerpo: { idea?: string; nivel?: string };
   try { cuerpo = await req.json(); } catch { return json(c, 400, { mensaje: "Pedido inválido." }); }
   const guardia = taparSecretos(String(cuerpo.idea ?? "").trim());
-  const idea = guardia.texto;
+  let idea = guardia.texto;
   if (idea.length < 20) return json(c, 400, { mensaje: "Cuenta tu idea con un poco más de detalle (al menos una o dos frases)." });
   if (idea.length > 3000) return json(c, 400, { mensaje: "Tu idea es muy larga (máximo 3.000 caracteres). Resume lo principal." });
   if (CRISIS.test(idea)) return json(c, 400, { mensaje: "Parece que estás pasando por un momento difícil. Habla ya con alguien de confianza o llama gratis a la Línea 113, opción 5 (salud mental, 24 horas). En una emergencia: 106 (SAMU) o 105 (Policía).", codigo: "crisis" });
+
+  {
+    // Escudo de enlaces (R-219): antes de reservar, cobrar o llamar a la IA.
+    const esc = await escudoCampos(c, user.id, [idea]);
+    if ("resp" in esc) return esc.resp;
+    idea = esc.textos[0];
+  }
 
   const { data: gasto } = await admin.from("gasto_dia").select("total_usd").eq("dia", hoyLima()).maybeSingle();
   if (gasto && Number(gasto.total_usd) >= TOPE_TOTAL) return json(c, 503, { mensaje: "Elio está con mucha demanda en este momento. Inténtalo en unas horas." });
