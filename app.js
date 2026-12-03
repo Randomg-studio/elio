@@ -356,12 +356,12 @@ function burbujaElio() {
   $('#mensajes').append(d);
   const cuerpo = d.querySelector('.cuerpo');
   return {
-    pintar(t, final, mid) {
+    pintar(t, final, mid, sinEnlaces) {
       cuerpo.innerHTML = md(t);
       cuerpo.querySelectorAll('a').forEach((a) => {
         a.target = '_blank'; a.rel = 'noopener noreferrer nofollow';
         // Mientras Elio escribe, los enlaces no se pueden tocar: se activan al terminar, después de la revisión de seguridad
-        if (!final) { a.removeAttribute('href'); a.classList.add('enlace-espera'); a.title = 'El enlace se activa cuando Elio termina de escribir'; }
+        if (!final || sinEnlaces) { a.removeAttribute('href'); a.classList.add('enlace-espera'); a.title = 'El enlace se activa cuando Elio termina de escribir'; }
       });
       if (final) {
         const acc = document.createElement('div'); acc.className = 'acciones';
@@ -646,7 +646,7 @@ async function enviar(texto, adjunto) {
   $('#vacio').classList.add('oculto'); document.body.classList.remove('vacio');
   burbujaYo(texto, adjunto?.nombre);
   const b = burbujaElio(); abajo();
-  let acumulado = '';
+  let acumulado = '', terminado = false;
   try {
     if (DEMO) {
       const resp = `¡Hola! Esto es una **demostración** de Elio.\n\n- Motor: **${E.motor}**\n- Tu mensaje: _${texto.slice(0, 80)}_\n\n| Plan | Precio |\n|---|---|\n| Impulso | S/ 56.99 |\n| Ultra | S/ 159.99 |\n\n\`\`\`js\nconsole.log("Elio by FlexGo");\n\`\`\``;
@@ -694,6 +694,7 @@ async function enviar(texto, adjunto) {
           pintarChats();
         }
         if (ev.tipo === 'texto') { acumulado += ev.t; b.pintar(acumulado); abajo(); }
+        if (ev.tipo === 'fin') terminado = true;   // «fin» llega después del escudo de salida
         if (ev.tipo === 'aviso') toast(ev.t);
         if (ev.tipo === 'invitado') { E.restantes = ev.restantes; guardarRestantes(); pintarRestantes(); }
         if (ev.tipo === 'creditos' && ev.estado) { E.cred = ev.estado; pintarCreditos(); if (ev.usados > ev.minimo) toast(`Este mensaje usó ${ev.usados} créditos porque la conversación o el documento son largos. Un chat nuevo gasta menos.`); }
@@ -703,7 +704,9 @@ async function enviar(texto, adjunto) {
         if (ev.tipo === 'saneado' && typeof ev.t === 'string') { acumulado = ev.t; b.pintar(acumulado); }
       }
     }
-    if (fallo && !acumulado) b.error(fallo, () => enviar(texto, adjunto)); else b.pintar(acumulado || '…', true, midNuevo);
+    // Si la respuesta se cortó (sin «fin»), sus enlaces quedan sin activar: no pasaron el escudo de salida
+    if (fallo && !acumulado) b.error(fallo, () => enviar(texto, adjunto)); else b.pintar(acumulado || '…', true, midNuevo, !terminado || !!fallo);
+    if (acumulado && (!terminado || fallo)) toast(fallo || 'La respuesta se cortó. Sus enlaces quedaron desactivados por seguridad.');
     if (recuerdo && acumulado) { b.recuerdo(recuerdo.nuevos, recuerdo.olvidados); abajo(); }
     if (E.invitado) {
       if (acumulado) E.historialInv.push({ rol: 'user', contenido: texto }, { rol: 'assistant', contenido: acumulado });
