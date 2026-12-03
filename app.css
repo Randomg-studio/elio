@@ -603,3 +603,18 @@ body.es-invitado .enc-vincular{display:none}
 .tr-voto.va .tr-v{color:#3ddc97}.tr-voto.va_con_cambios .tr-v{color:#ffd166}.tr-voto.no_va .tr-v{color:#ff7b7b}
 .tr-acciones{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .tr-acciones .boton{width:auto;flex:none;margin:0}
+/* Crear imágenes y Mi uso (SQL 42) */
+.tarjeta-img{border:1px solid var(--linea);border-radius:18px;padding:14px;background:rgba(255,255,255,.03);display:grid;gap:10px;max-width:520px}
+.ti-cab{font-weight:700}
+.ti-prompt{width:100%;resize:vertical;border-radius:12px;border:1px solid var(--linea);background:rgba(255,255,255,.04);color:inherit;padding:10px 12px;font:inherit}
+.ti-calidad{font-size:13.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ti-calidad select{border-radius:10px;border:1px solid var(--linea);background:rgba(255,255,255,.06);color:inherit;padding:6px 8px;font:inherit}
+.ti-botones{display:flex;gap:8px;flex-wrap:wrap}
+.ti-botones .boton{width:auto;flex:none;margin:0}
+.ti-botones .boton:disabled{opacity:.5;cursor:not-allowed}
+.ti-estado{font-size:13.5px;color:var(--suave)}
+.ti-estado:empty{display:none}
+.ti-img{width:100%;max-width:512px;border-radius:14px;display:block}
+.uso-cuerpo{display:grid;gap:12px;margin-top:10px;font-size:14px}
+.uso-cuerpo .cupo .b{height:6px}
+.valorar button.on{background:rgba(255,255,255,.14);border-radius:8px}
