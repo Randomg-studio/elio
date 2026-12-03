@@ -670,8 +670,27 @@ const AUTO_A_FONDO = /\b(a fondo|lo m[aá]s completo|experto)\b/i;
 const AUTO_PASOS = /(\d\s*[+*\/x×÷^=]\s*\d|\becuaci[oó]n|\bintegral\b|\bderivad[ao]|\bresuelve|\bpaso a paso\b)/i;
 
 // ---------- El «jefe»: decide gratis (o casi) si el mensaje pide crear una imagen. Si sí, NO se llama a la IA del chat ni se cobra. ----------
-const IMAGEN_FUERTE = /(^|[\s¿¡,.;:])(d?ib[uú]ja(me|lo|la|nos)?|p[ií]nta(me|lo|la)|il[uú]stra(me|lo|la)|(haz|has|crea|genera|dise[ñn]a)(me|nos)? (una |un |unas |unos )?(imagen(es)?|ilustraci[oó]n(es)?|foto(s)?|logo(s)?|dibujo(s)?|afiche(s)?|p[oó]ster(s)?|retrato(s)?|caricatura(s)?|acuarela(s)?))(?=$|[\s,.;:!?])/i;
-const IMAGEN_DEBIL = /\b(imagen(es)?|foto(s)?|logo(s)?|dibuj\w*|ib[uú]j\w*|ilustraci[oó]n|ilustraciones|afiche(s)?|portada(s)?|acuarela(s)?|retrato(s)?|caricatura(s)?|p[oó]ster(s)?|p[ií]nt\w*)\b/i;
+const IMAGEN_FUERTE = /(^|[\s¿¡,.;:])(d?ib[uú]ja(me|lo|la|nos)?|p[ií]nta(me|lo|la)|il[uú]stra(me|lo|la)|(haz|has|crea|genera|dise[ñn]a)(me|nos)? (una |un |unas |unos )?(imagen(es)?|ilustraci[oó]n(es)?|foto(s)?|dibujo(s)?|afiche(s)?|p[oó]ster(s)?|retrato(s)?|caricatura(s)?|acuarela(s)?))(?=$|[\s,.;:!?])/i;
+const IMAGEN_DEBIL = /\b(imagen(es)?|foto(s)?|logo(s)?|dibuj\w*|ib[uú]j\w*|ilustraci[oó]n|ilustraciones|afiche(s)?|portada(s)?|acuarela(s)?|retrato(s)?|caricatura(s)?|p[oó]ster(s)?|p[ií]nt\w*|fl(ay|y)ers?|banner(s)?|volante(s)?|infograf[ií]a(s)?|mockup(s)?|meme(s)?|sticker(s)?|wallpaper(s)?|anuncio(s)?|tarjeta(s)?|posts?|invitaci[oó]n|invitaciones)\b/i;
+// Pedidos de flyers, afiches y diseños (3-dic): verbo + (hasta 2 palabras de relleno) + pieza gráfica, o mensaje que EMPIEZA con la pieza.
+const VERBOS_PIEZA = "(?:crea|cr[eé]ame|haz|hazme|has|quiero|necesito|dise[ñn]a|dise[ñn]ame|genera|gen[eé]rame|arma|[aá]rmame|prepara|prep[aá]rame|elabora|elab[oó]rame|hace)(?:\\s+(?:un|una|unos|unas|mi|el|la|mis|las|los|nuevo|nueva|bonito|bonita|lindo|linda|buen|buena|profesional|atractivo|atractiva)){0,3}\\s+";
+// Piezas que SIEMPRE son un pedido de imagen
+const PIEZA_FUERTE = "im[aá]genes?|foto(?:s|graf[ií]as?)?|fl(?:ay|y)ers?|afiches?|p[oó]sters?|banners?|volantes?|infograf[ií]as?|ilustraci[oó]n(?:es)?|dibujos?|caricaturas?|retratos?|mockups?|memes?|stickers?|fondos? de pantalla|wallpapers?|publicaci[oó]n(?:es)? para (?:redes|instagram|facebook|tiktok)";
+// Piezas ambiguas: solo cuentan como imagen si el mensaje trae un contexto gráfico o comercial; si no, decide la IA barata (regla débil)
+const PIEZA_CON_CONTEXTO = "posts?|(?:story|stories|historias?) (?:de|para) (?:instagram|facebook|whatsapp)|portadas?|logos?|logotipos?|invitaci[oó]n(?:es)?|tarjetas?|anuncios?";
+const IMAGEN_PIEZA = new RegExp("(?<![\\p{L}])" + VERBOS_PIEZA + "(?:" + PIEZA_FUERTE + ")(?![\\p{L}])", "iu");
+const IMAGEN_PIEZA_CTX = new RegExp("(?<![\\p{L}])" + VERBOS_PIEZA + "(?:" + PIEZA_CON_CONTEXTO + ")(?![\\p{L}])", "iu");
+const CONTEXTO_GRAFICO = /(?<![\p{L}])(?:para\s+(?:instagram|facebook|tiktok|whatsapp|redes|mi\s+(?:negocio|tienda|empresa|marca|bodega|poller[ií]a|restaurante|barber[ií]a|peluquer[ií]a|cl[ií]nica|consultorio|emprendimiento|local|minimarket|boutique|taller|hotel))|de\s+mi\s+(?:negocio|tienda|empresa|marca|bodega|poller[ií]a|restaurante|barber[ií]a|peluquer[ií]a|cl[ií]nica|emprendimiento|local)|publicitari[oa]s?|de\s+(?:promo|promoci[oó]n|promociones|oferta|ofertas|venta|ventas)|de\s+(?:cumplea[ñn]os|boda|evento|quincea[ñn]ero|bautizo|matrimonio|aniversario))(?![\p{L}])/iu;
+const IMAGEN_INICIO = /^\s*[¿¡"“]?\s*(?:fl(?:ay|y)ers?|afiches?|banners?|p[oó]sters?|volantes?)\s+(?:de|para)\s+\S/iu;
+const IMAGEN_INICIO_CTX = /^\s*[¿¡"“]?\s*(?:logos?|logotipos?|invitaci[oó]n(?:es)?)\s+(?:de|para)\s+\S/iu;
+// Si pide texto, ideas, una explicación o es de otro tema (tarjeta de crédito, blog, documento…), va al chat (aunque nombre una pieza gráfica)
+const NO_ES_IMAGEN = /(?<![\p{L}])(?:texto|redacta\w*|escr[ií]be\w*|escribir|ideas?|copy|qu[eé] es|qu[eé] son|consejos?|tips?|significa|explica\w*|ejemplos? de|cr[eé]dito|d[eé]bito|video|blog|correo|word|documento|dni|medidas|qu[eé] ropa|legal|diario|archivo)(?![\p{L}])|^\s*[¿¡]?\s*c[oó]mo(?![\p{L}])|(?<![\p{L}])c[oó]mo\s+(?:se\s+)?(?:hago|hace|hacer|creo|crear|crea|dise[ñn]o|dise[ñn]ar|dise[ñn]a|armo|armar|preparo|preparar|elaboro|elaborar|genero|generar)(?![\p{L}])/iu;
+// Regla fuerte nueva (gratis): ¿el mensaje pide claramente una pieza gráfica?
+function pidePiezaGrafica(t: string): boolean {
+  if (NO_ES_IMAGEN.test(t)) return false;
+  if (IMAGEN_PIEZA.test(t) || IMAGEN_INICIO.test(t)) return true;
+  return (IMAGEN_PIEZA_CTX.test(t) || IMAGEN_INICIO_CTX.test(t)) && CONTEXTO_GRAFICO.test(t);
+}
 // esLibre: solo se consulta si hay que llamar a la IA barata (para sumar su costo real al gasto del día)
 // El «jefe» de imágenes solo se enciende cuando el dueño guarda la clave de un generador (sin ella, Elio sigue como antes).
 // Imagen Básica = Google (GEMINI_API_KEY); Imagen Pro / Pro alta (solo Ultra) = el otro servicio (OPENAI_API_KEY, opcional).
@@ -679,6 +698,8 @@ const IMAGENES_ON = !!Deno.env.get("GEMINI_API_KEY") || !!Deno.env.get("OPENAI_A
 const PRO_IMAGEN_DISPONIBLE = !!Deno.env.get("OPENAI_API_KEY");
 async function quiereImagen(t: string, esLibre?: () => Promise<boolean>): Promise<boolean> {
   if (IMAGEN_FUERTE.test(t)) return true;
+  if (pidePiezaGrafica(t)) return true;
+  if (NO_ES_IMAGEN.test(t)) return false;   // preguntas, textos, ideas o documentos: chat directo, sin gastar en el clasificador
   if (!esLibre || t.length > 200 || !IMAGEN_DEBIL.test(t)) return false;
   try {
     const r = await anthropic.messages.create({
