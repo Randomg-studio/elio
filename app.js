@@ -681,7 +681,7 @@ async function enviar(texto, adjunto) {
     // El «jefe» del servidor decidió que el mensaje pide una imagen: se muestra la tarjeta (no se gastó nada)
     if ((r.headers.get('content-type') || '').includes('application/json')) {
       const j = await r.json().catch(() => ({}));
-      if (j.ruta === 'imagen') { guardarImagenes(j.imagenes); b.tarjeta(armarTarjetaImagen(j.prompt || texto, E.imagenes)); abajo(); return; }
+      if (j.ruta === 'imagen') { guardarImagenes(j.imagenes); b.tarjeta(crearImagenDirecto(j.prompt || texto)); abajo(); return; }
       b.error('No pude responder. Inténtalo de nuevo.'); return;
     }
     const lector = r.body.getReader(), dec = new TextDecoder(); let buf = '', fallo = null, midNuevo = null, recuerdo = null;
@@ -1327,91 +1327,85 @@ function ajustarMotor() {
   E.motor = 'auto'; try { localStorage.setItem('elio_motor', 'auto'); } catch {}
   pintarMotor();
 }
-// ---------- Crear imágenes (SQL 42): tarjeta en el chat con pedido editable, cupos y calidad ----------
-function armarTarjetaImagen(prompt, cupo) {
-  const im = cupo || E.imagenes;
-  const d = document.createElement('div'); d.className = 'tarjeta-img';
-  d.innerHTML = '<div class="ti-cab">🎨 Crear imagen</div>'
-    + '<textarea class="ti-prompt" rows="3" maxlength="1000" aria-label="Describe tu imagen" placeholder="Describe la imagen que quieres (ej.: una bodega de barrio al atardecer, con luz natural)"></textarea>'
-    + '<div class="ti-cupo nota" role="status"></div>'
-    + '<label class="ti-calidad oculto">Calidad: <select></select></label>'
-    + '<div class="ti-botones"><button type="button" class="boton principal ti-crear">Crear</button><button type="button" class="boton ti-cancelar">Cancelar</button></div>'
-    + '<div class="ti-estado" role="status"></div>';
-  const q = (s) => d.querySelector(s);
-  q('.ti-prompt').value = prompt || '';
-  const sel = q('select');
-  const quedan = () => im ? { dia: Math.max(0, im.dia.tope - im.dia.usadas), sem: Math.max(0, im.semana.tope - im.semana.usadas), alta: im.alta ? Math.max(0, im.alta.tope - im.alta.usadas) : 0 } : null;
-  const pintar = () => {
-    const k = quedan(); if (!k) { q('.ti-cupo').textContent = ''; return; }
-    const alta = sel.value === 'pro_alta';
-    const cr = alta ? im.creditos_alta : sel.value === 'pro' ? im.creditos_pro : im.creditos;
-    q('.ti-cupo').textContent = `Te quedan ${k.dia} hoy · ${k.sem} esta semana · gasta ${cr} créditos`;
-    const crear = q('.ti-crear');
-    const c = E.cred;
-    const faltaV = !!c && c.ventana_usado + cr > c.ventana_max, faltaS = !!c && c.semana_usado + cr > c.semana_max;
-    crear.disabled = k.dia === 0 || k.sem === 0 || (alta && k.alta === 0) || faltaV || faltaS;
-    if (k.dia === 0) q('.ti-estado').textContent = `Ya usaste tus imágenes de hoy. Se renuevan a las ${horaLima(im.dia.renueva)}.`;
-    else if (k.sem === 0) q('.ti-estado').textContent = `Ya usaste tus imágenes de esta semana. ${renuevaLunes(im.semana.renueva)}.`;
-    else if (faltaV || faltaS) q('.ti-estado').textContent = faltaS && !faltaV ? `Te faltan créditos. ${renuevaLunes(c.semana_renueva)}.` : `Te faltan créditos: se renuevan a las ${c.ventana_renueva ? horaLima(c.ventana_renueva) : 'pronto'}.`;
-    else q('.ti-estado').textContent = '';
+// ---------- Crear imágenes: se crean directo (sin tarjeta de confirmación); cupos y créditos solo en «Mi uso» ----------
+const PASOS_IMAGEN = ['Pensando la escena…', 'Pintando los detalles…', 'Últimos retoques…'];
+// Ultra usa la calidad básica, salvo que el pedido diga «alta calidad», «pro» o «profesional» (y haya proveedor pro)
+function calidadParaPedido(texto) {
+  const im = E.imagenes;
+  return im?.plan === 'ultra' && im.pro_disponible && /alta calidad|\bpro\b|profesional/i.test(texto || '') ? 'pro' : null;
+}
+// Crea la imagen de inmediato dentro de un contenedor y lo va llenando: animación, imagen o mensaje amable
+function crearImagenDirecto(prompt, d) {
+  d = d || document.createElement('div'); d.className = 'tarjeta-img';
+  const texto = (prompt || '').trim();
+  if (DEMO) { d.innerHTML = '<div class="ti-estado" role="status">Esto es una demostración: crear imágenes funciona con tu cuenta.</div>'; return d; }
+  d.innerHTML = '<div class="ti-espera" role="status" aria-live="polite"><div class="ti-cuadro"><span>Creando tu imagen…</span></div><p class="ti-paso nota"></p></div>';
+  const paso = d.querySelector('.ti-paso'); let n = 0; paso.textContent = PASOS_IMAGEN[0];
+  const reloj = setInterval(() => {
+    if (!d.isConnected) return clearInterval(reloj);
+    n = Math.min(n + 1, PASOS_IMAGEN.length - 1); paso.textContent = PASOS_IMAGEN[n];
+  }, 6000);
+  const fallo = (msg, cupo) => {
+    clearInterval(reloj);
+    d.innerHTML = '<div class="ti-estado" role="status"></div>';
+    d.firstChild.textContent = msg || 'No pude crear la imagen. Inténtalo de nuevo en un momento.';
+    if (cupo) { const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'boton'; bt.textContent = 'Ver Mi uso'; bt.onclick = abrirUso; d.append(bt); }
+    abajo();
   };
-  // Calidad: Básica / Pro / Pro alta (solo Ultra, y solo lo que el servidor dice que está disponible)
-  const opcion = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o); };
-  opcion('basica', `Básica (${im?.creditos ?? 14} créditos)`);
-  if (im?.plan === 'ultra' && im.pro_disponible) {
-    q('.ti-calidad').classList.remove('oculto');
-    if (im.creditos_pro) opcion('pro', `Pro (${im.creditos_pro} créditos)`);
-    if (im.creditos_alta) opcion('pro_alta', `Pro alta (${im.creditos_alta} créditos, quedan ${quedan().alta} esta semana)`);
-  }
-  sel.addEventListener('change', pintar);
-  pintar();
-  q('.ti-cancelar').onclick = () => d.closest('.msg')?.remove();
-  q('.ti-crear').onclick = async () => {
-    const texto = q('.ti-prompt').value.trim();
-    if (texto.length < 4) return toast('Cuéntame qué imagen quieres crear.');
-    if (DEMO) return toast('Esto es una demostración: crear imágenes funciona con tu cuenta.');
-    const botones = d.querySelectorAll('button, textarea, select'); botones.forEach((x) => { x.disabled = true; });
-    q('.ti-estado').textContent = 'Creando tu imagen… (puede tardar hasta un minuto)';
+  (async () => {
     try {
       const s = (await sb.auth.getSession()).data;
-      const res = await fetch(`${CFG.SUPABASE_URL}/functions/v1/elio-agente`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY, 'x-elio-dispositivo': idDispositivo(), Authorization: `Bearer ${s.session.access_token}` }, body: JSON.stringify({ tarea: 'imagen', prompt: texto, ...(im?.plan === 'ultra' && sel.value !== 'basica' ? { calidad: sel.value } : {}) }) });
+      const cal = calidadParaPedido(texto);
+      const res = await fetch(`${CFG.SUPABASE_URL}/functions/v1/elio-agente`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY, 'x-elio-dispositivo': idDispositivo(), Authorization: `Bearer ${s.session.access_token}` }, body: JSON.stringify({ tarea: 'imagen', prompt: texto, ...(cal ? { calidad: cal } : {}) }) });
       const r = await res.json().catch(() => ({}));
       if (!res.ok) {
-        botones.forEach((x) => { x.disabled = false; });
-        if (res.status === 503 && r.codigo === 'muy_pronto') { q('.ti-estado').textContent = 'Crear imágenes llega muy pronto'; q('.ti-crear').disabled = true; return; }
-        q('.ti-estado').textContent = r.mensaje || 'No pude crear la imagen. Inténtalo de nuevo.';
+        if (res.status === 503 && r.codigo === 'muy_pronto') return fallo('Crear imágenes llega muy pronto.');
+        fallo(r.mensaje, r.codigo === 'cupo');
         if (r.mejora) abrirMejora(r.mensaje); if (r.codigo === 'dispositivo') abrirDispositivos(r.mensaje);
-        pintarSinPisar(); return;
+        return;
       }
+      clearInterval(reloj);
       if (r.estado) E.cred = r.estado;
       if (r.imagenes) guardarImagenes(r.imagenes);
       pintarCreditos();
-      d.innerHTML = '<div class="ti-cab">🎨 Tu imagen</div>';
-      const img = document.createElement('img'); img.className = 'ti-img'; img.alt = 'Imagen creada por Elio: ' + texto.slice(0, 120); img.src = r.url;
-      const acc = document.createElement('div'); acc.className = 'acciones';
-      const des = document.createElement('button'); des.type = 'button'; des.textContent = '⬇️ Descargar';
-      des.onclick = () => descargarImagen(r.url, r.id);
-      acc.append(des);
-      const nota = document.createElement('p'); nota.className = 'nota';
-      const k2 = E.imagenes ? `Te quedan ${Math.max(0, E.imagenes.dia.tope - E.imagenes.dia.usadas)} hoy y ${Math.max(0, E.imagenes.semana.tope - E.imagenes.semana.usadas)} esta semana. ${r.nombre_calidad ? r.nombre_calidad + ': g' : 'G'}astó ${r.creditos} créditos.` : '';
-      nota.textContent = k2;
-      const val = document.createElement('div'); val.className = 'valorar';
-      val.innerHTML = '<small>¿Te sirvió?</small><button type="button" data-u="1" title="Me sirvió">👍</button><button type="button" data-u="0" title="No me sirvió">👎</button>';
-      val.addEventListener('click', async (e) => {
-        const bt = e.target.closest('button[data-u]'); if (!bt || val.dataset.hecho) return;
-        const { error } = await sb.rpc('elio_valorar_imagen', { id: r.id, util: bt.dataset.u === '1' });
-        if (error) return toast('No se pudo guardar. Inténtalo de nuevo.');
-        val.dataset.hecho = '1';
-        val.querySelectorAll('button').forEach((x) => { x.disabled = true; x.classList.toggle('on', x === bt); });
-        val.querySelector('small').textContent = '¡Gracias!';
-      });
-      d.append(img, acc, nota, val);
-      abajo();
+      const img = document.createElement('img'); img.className = 'ti-img ti-nueva'; img.alt = 'Imagen creada por Elio: ' + texto.slice(0, 120);
+      img.onload = () => {
+        d.innerHTML = '';
+        const acc = document.createElement('div'); acc.className = 'acciones';
+        const des = document.createElement('button'); des.type = 'button'; des.textContent = '⬇️ Descargar';
+        des.onclick = () => descargarImagen(r.url, r.id);
+        acc.append(des);
+        const val = document.createElement('div'); val.className = 'valorar';
+        val.innerHTML = '<small>¿Te sirvió?</small><button type="button" data-u="1" title="Me sirvió">👍</button><button type="button" data-u="0" title="No me sirvió">👎</button>';
+        val.addEventListener('click', async (e) => {
+          const bt = e.target.closest('button[data-u]'); if (!bt || val.dataset.hecho) return;
+          const { error } = await sb.rpc('elio_valorar_imagen', { id: r.id, util: bt.dataset.u === '1' });
+          if (error) return toast('No se pudo guardar. Inténtalo de nuevo.');
+          val.dataset.hecho = '1';
+          val.querySelectorAll('button').forEach((x) => { x.disabled = true; x.classList.toggle('on', x === bt); });
+          val.querySelector('small').textContent = '¡Gracias!';
+        });
+        d.append(img, acc, val); abajo();
+      };
+      img.onerror = () => fallo('La imagen se creó, pero no pude mostrarla. Revisa «Mi uso» o inténtalo de nuevo.');
+      img.src = r.url;
     } catch {
-      botones.forEach((x) => { x.disabled = false; });
-      q('.ti-estado').textContent = 'Se cortó la conexión. Si no salió la imagen, no se cobró.';
+      fallo('Se cortó la conexión. Si no salió la imagen, no se cobró.');
     }
-    function pintarSinPisar() { const t = q('.ti-estado').textContent; pintar(); if (!q('.ti-estado').textContent) q('.ti-estado').textContent = t; }
+  })();
+  return d;
+}
+// Burbuja del botón «Crear imagen» del menú: un campo para describir y un solo botón
+function armarTarjetaImagen(prompt) {
+  const d = document.createElement('div'); d.className = 'tarjeta-img';
+  d.innerHTML = '<div class="ti-cab">🎨 Crear imagen</div>'
+    + '<textarea class="ti-prompt" rows="3" maxlength="1000" aria-label="Describe tu imagen" placeholder="Describe la imagen que quieres (ej.: una bodega de barrio al atardecer, con luz natural)"></textarea>'
+    + '<div class="ti-botones"><button type="button" class="boton principal ti-crear">Crear</button></div>';
+  const q = d.querySelector('.ti-prompt'); q.value = prompt || '';
+  d.querySelector('.ti-crear').onclick = () => {
+    const texto = q.value.trim();
+    if (texto.length < 4) return toast('Cuéntame qué imagen quieres crear.');
+    crearImagenDirecto(texto, d);
   };
   return d;
 }
@@ -1427,7 +1421,7 @@ async function abrirCrearImagen() {
   cerrarLateral();
   $('#vacio').classList.add('oculto'); document.body.classList.remove('vacio');
   await refrescarUso();
-  const b = burbujaElio(); b.tarjeta(armarTarjetaImagen('', E.imagenes)); abajo();
+  const b = burbujaElio(); b.tarjeta(armarTarjetaImagen('')); abajo();
 }
 $('#m-imagen').addEventListener('click', abrirCrearImagen);
 if (!IMAGENES_ON) $('#m-imagen').hidden = true;   // las imágenes se encienden en config.js (IMAGENES: true) cuando exista la clave del servidor
