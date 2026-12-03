@@ -232,14 +232,14 @@ const avisoGuardia = (hallados: Hallazgo[]) => hallados.length === 1 && hallados
 
 type Motor = "chispa" | "pulso" | "orbita" | "cumbre";
 type Nivel = "rapido" | "razonamiento" | "experto";   // columnas antiguas de estadísticas (uso, mensajes)
-type Plan = "libre" | "impulso" | "ultra";
+type Plan = "libre" | "impulso" | "pro" | "ultra";
 
 // Los límites (créditos cada 5 h y por semana, y qué motores tiene cada plan) viven en la base de datos: elio_limites / elio_reservar.
-const ADJUNTOS: Record<Plan, boolean> = { libre: false, impulso: true, ultra: true };
+const ADJUNTOS: Record<Plan, boolean> = { libre: false, impulso: true, pro: true, ultra: true };
 const NIVEL_DE: Record<Motor, Nivel> = { chispa: "rapido", pulso: "razonamiento", orbita: "experto", cumbre: "experto" };
 // Nombres que ve la persona (los ids internos chispa/pulso/orbita/cumbre y libre/impulso/ultra NO cambian). Para renombrar, se cambia solo aquí.
 const NOMBRE_MOTOR: Record<Motor, string> = { chispa: "Básico 1.1", pulso: "Intermedio 2.1", orbita: "Pro 3.1", cumbre: "Ultra Pro 4.1" };
-const NOMBRE_PLAN: Record<Plan, string> = { libre: "Libre", impulso: "Plus", ultra: "Ultra" };
+const NOMBRE_PLAN: Record<Plan, string> = { libre: "Libre", impulso: "Plus", pro: "Pro", ultra: "Ultra" };
 const MOTOR_DE_NIVEL: Record<string, Motor> = { rapido: "chispa", razonamiento: "pulso", experto: "orbita" };
 // 1 crédito = US$ 0,0025 de costo real como máximo. Cada mensaje cobra lo que de verdad costó (nunca menos que el mínimo del motor).
 const CREDITO_USD = 0.0025;
@@ -609,7 +609,7 @@ function herramientasLogrin(usuario: string, enlaceId: string): Herramientas {
 // Con «herramientas» (negocio conectado a Logrin), puede consultar hasta MAX_CONSULTAS veces y luego responde.
 // Búsqueda web real (herramienta del servidor de la IA): US$ 0.01 por búsqueda, cobrada en créditos como todo lo demás.
 const PRECIO_BUSQUEDA = 0.01;
-const BUSQUEDAS_MAX: Record<Plan, number> = { libre: 2, impulso: 4, ultra: 6 };
+const BUSQUEDAS_MAX: Record<Plan, number> = { libre: 2, impulso: 4, pro: 5, ultra: 6 };
 function herramientaWeb(motor: Motor, max: number) {
   // Haiku usa la versión básica; Sonnet y Opus, la que filtra resultados
   const tipo = motor === "orbita" || motor === "cumbre" ? "web_search_20260209" : "web_search_20250305";
@@ -848,7 +848,7 @@ Deno.serve(async (req) => {
   const hora = (t: string | null) => t ? new Date(t).toLocaleString("es-PE", { timeZone: "America/Lima", weekday: "long", hour: "2-digit", minute: "2-digit" }) : "pronto";
   if ((cuerpo.adjunto || cuerpo.documento) && !ADJUNTOS[plan]) {
     if (cuerpo.documento || !String(cuerpo.adjunto?.tipo ?? "").startsWith("image/"))
-      return json(c, 403, { mensaje: `En el plan Libre puedes subir fotos (3 por semana). Los PDF y documentos están en ${NOMBRE_PLAN.impulso} y ${NOMBRE_PLAN.ultra}.`, codigo: "cupo", mejora: true });
+      return json(c, 403, { mensaje: `En el plan Libre puedes subir fotos (3 por semana). Los PDF y documentos están en ${NOMBRE_PLAN.impulso}, ${NOMBRE_PLAN.pro} y ${NOMBRE_PLAN.ultra}.`, codigo: "cupo", mejora: true });
     if (String(cuerpo.adjunto?.datos ?? "").length > MAX_FOTO_LIBRE)
       return json(c, 400, { mensaje: "La foto es muy pesada para el plan Libre (máximo 2 MB). Tómala de nuevo o súbela más pequeña." });
   }
@@ -995,7 +995,7 @@ Deno.serve(async (req) => {
     const msg = tipoErr.includes("PROBADITA")
       ? `Ya usaste tus 3 mensajes con ${NOMBRE_MOTOR.orbita} de esta semana. Vuelven el ${hora(cuando)}. Con ${NOMBRE_PLAN.impulso} usas ${NOMBRE_MOTOR.orbita} cuando quieras.`
       : tipoErr.includes("MOTOR")
-      ? `${NOMBRE_MOTOR[motor]} no está en tu plan ${nombrePlan}. ${motor === "cumbre" ? `${NOMBRE_MOTOR.cumbre} está en ${NOMBRE_PLAN.ultra}.` : `Pásate a ${NOMBRE_PLAN.impulso} o ${NOMBRE_PLAN.ultra}.`}`
+      ? `${NOMBRE_MOTOR[motor]} no está en tu plan ${nombrePlan}. ${motor === "cumbre" ? `${NOMBRE_MOTOR.cumbre} está en ${NOMBRE_PLAN.pro} y ${NOMBRE_PLAN.ultra}.` : `Pásate a ${NOMBRE_PLAN.impulso}, ${NOMBRE_PLAN.pro} o ${NOMBRE_PLAN.ultra}.`}`
       : tipoErr.includes("VENTANA")
       ? (creditosEstimados > M.creditos
         ? `Este mensaje necesita unos ${creditosEstimados} créditos (la conversación o el documento son largos) y no te alcanzan en estas 5 horas. Abre un chat nuevo o usa ${NOMBRE_MOTOR.chispa}, que gasta menos. Se renuevan el ${hora(cuando)}.`

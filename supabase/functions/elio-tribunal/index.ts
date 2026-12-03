@@ -114,12 +114,12 @@ async function escudoRevisar(texto: string, o: OpcionesEscudo): Promise<Veredict
   }
 }
 
-type Plan = "libre" | "impulso" | "ultra";
+type Plan = "libre" | "impulso" | "pro" | "ultra";
 // Nombres que ve la persona (los ids de los planes no cambian). Para renombrar un plan, se cambia solo aquí.
-const NOMBRE_PLAN: Record<Plan, string> = { libre: "Libre", impulso: "Plus", ultra: "Ultra" };
+const NOMBRE_PLAN: Record<Plan, string> = { libre: "Libre", impulso: "Plus", pro: "Pro", ultra: "Ultra" };
 const CREDITO_USD = 0.0025;
-const MINIMO: Record<Plan, number> = { libre: 0, impulso: 8, ultra: 20 };
-const RESERVA: Record<Plan, number> = { libre: 0, impulso: 12, ultra: 40 };   // créditos apartados al empezar; luego se cobra lo real
+const MINIMO: Record<Plan, number> = { libre: 0, impulso: 8, pro: 8, ultra: 20 };
+const RESERVA: Record<Plan, number> = { libre: 0, impulso: 12, pro: 12, ultra: 40 };   // créditos apartados al empezar; luego se cobra lo real
 const HAIKU = { model: "claude-haiku-5-5", pin: 0.1, pout: 0.5 };
 const SONNET = { model: "claude-sonnet-5-5", pin: 2, pout: 10 };
 const TOPE_TOTAL = Number(Deno.env.get("TOPE_TOTAL_USD") ?? "15");
@@ -228,7 +228,7 @@ Deno.serve(async (req) => {
 
   const { data: planDb } = await admin.rpc("elio_plan", { u: user.id });
   const plan: Plan = (planDb as Plan) ?? "libre";
-  if (plan === "libre") return json(c, 403, { mensaje: `«Lleva tu idea a debate» es parte de ${NOMBRE_PLAN.impulso} (2 debates por semana) y ${NOMBRE_PLAN.ultra} (5 por semana).`, codigo: "cupo", mejora: true });
+  if (plan === "libre") return json(c, 403, { mensaje: `«Lleva tu idea a debate» es parte de ${NOMBRE_PLAN.impulso} (2 debates por semana), ${NOMBRE_PLAN.pro} (3 por semana) y ${NOMBRE_PLAN.ultra} (5 por semana).`, codigo: "cupo", mejora: true });
   const nivel = NIVELES[String(cuerpo.nivel ?? "")] ? String(cuerpo.nivel) : "general";
   const abogado = plan === "ultra" ? SONNET : HAIKU;
   const motor = plan === "ultra" ? "orbita" : "pulso";
@@ -242,7 +242,7 @@ Deno.serve(async (req) => {
       : tipo.includes("VENTANA") ? `Te faltan créditos para un debate en este momento. Se renuevan ${fecha ? "el " + fecha : "pronto"}.`
       : tipo.includes("SEMANA") ? `Usaste tus créditos de esta semana. Se renuevan el ${fecha}.`
       : "No pude empezar el debate. Inténtalo de nuevo.";
-    return json(c, 429, { mensaje: msg, codigo: "cupo", mejora: plan === "impulso" });
+    return json(c, 429, { mensaje: msg, codigo: "cupo", mejora: plan === "impulso" || plan === "pro" });
   }
   const { juicio: juicioId, consumo: consumoId } = reserva as { juicio: number; consumo: number };
   const enc = new TextEncoder();

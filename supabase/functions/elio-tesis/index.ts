@@ -114,11 +114,11 @@ async function escudoRevisar(texto: string, o: OpcionesEscudo): Promise<Veredict
   }
 }
 
-type Plan = "libre" | "impulso" | "ultra";
+type Plan = "libre" | "impulso" | "pro" | "ultra";
 const CREDITO_USD = 0.0025;
-const MINIMO: Record<Plan, number> = { libre: 2, impulso: 6, ultra: 6 };
-const RESERVA: Record<Plan, number> = { libre: 4, impulso: 20, ultra: 20 };
-const MOTOR: Record<Plan, string> = { libre: "chispa", impulso: "orbita", ultra: "orbita" };
+const MINIMO: Record<Plan, number> = { libre: 2, impulso: 6, pro: 6, ultra: 6 };
+const RESERVA: Record<Plan, number> = { libre: 4, impulso: 20, pro: 20, ultra: 20 };
+const MOTOR: Record<Plan, string> = { libre: "chispa", impulso: "orbita", pro: "orbita", ultra: "orbita" };
 const HAIKU = { model: "claude-haiku-5-5", pin: 0.1, pout: 0.5 };
 const SONNET = { model: "claude-sonnet-5-5", pin: 2, pout: 10 };
 const TOPE_TOTAL = Number(Deno.env.get("TOPE_TOTAL_USD") ?? "15");

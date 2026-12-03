@@ -11,11 +11,11 @@
 //   Administrar Elio (R-201, SQL 34). Las acciones que cambian algo exigen id_peticion único (8-70 de [A-Za-z0-9_-]) y aceptan quien.
 //   { accion: "usuarios", q?, pagina? } → { ok, total, pagina, usuarios: [{ id, nombre, correo_vista, plan, plan_propio, vence, estado, creditos_semana, creditos_usados, creado }] } (50 por página)
 //   { accion: "usuario", id } → { ok, id, nombre, correo, plan, plan_propio, vence, estado, pausado_motivo, creado, creditos, pagos[10], uso_30_dias, registro[20] }
-//   { accion: "activar_plan", id, plan: impulso|ultra, meses 1-12, pago: { monto, medio: yape|plin|efectivo|otro, operacion }, id_peticion, quien? } → { ok, plan, vence }
+//   { accion: "activar_plan", id, plan: impulso|pro|ultra, meses 1-12, pago: { monto, medio: yape|plin|efectivo|otro, operacion }, id_peticion, quien? } → { ok, plan, vence }
 //   { accion: "extender", id, dias 1-90, motivo, id_peticion, quien? } → { ok, vence }
 //   { accion: "creditos", id, cantidad 1-5000, motivo, id_peticion, quien? } → { ok, cantidad, validos_hasta }
 //   { accion: "pausar" | "reactivar", id, motivo, id_peticion, quien? } → { ok, estado }
-//   { accion: "invitar", correo, plan: libre|impulso|ultra, meses?, id_peticion, quien? } → { ok, id, cuenta_nueva, correo_enviado, plan, vence }
+//   { accion: "invitar", correo, plan: libre|impulso|pro|ultra, meses?, id_peticion, quien? } → { ok, id, cuenta_nueva, correo_enviado, plan, vence }
 //   { accion: "eliminar_pedir", id, id_peticion, quien? } → { ok, enviado_a: "rr***@flexgogroup.com", vence }  (código de 6 dígitos al correo del dueño, 10 min)
 //   { accion: "eliminar_confirmar", id, codigo, id_peticion, quien? } → { ok, eliminado: true, correo }  (borra archivos y cuenta; no se puede deshacer)
 //   Errores: { ok: false, motivo: plan|meses|medio|monto|operacion|operacion_repetida|usuario|dias|motivo|sin_plan|cantidad|correo|invitacion|admin|espera|sin_codigo|codigo_vencido|intentos|codigo|id_peticion|invalido|error }
@@ -148,7 +148,7 @@ Deno.serve(async (req) => {
     const correo = String(b.correo ?? "").trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo) || correo.length > 120) return r(400, { ok: false, motivo: "correo" });
     const plan = String(b.plan ?? "libre"), meses = Math.round(Number(b.meses) || 0);
-    if (!["libre", "impulso", "ultra"].includes(plan) || (plan !== "libre" && (meses < 1 || meses > 12))) return r(400, { ok: false, motivo: "plan" });
+    if (!["libre", "impulso", "pro", "ultra"].includes(plan) || (plan !== "libre" && (meses < 1 || meses > 12))) return r(400, { ok: false, motivo: "plan" });
     let uid: string | null = null, nueva = false;
     const { data: ya } = await admin.rpc("elio_id_por_correo", { correo });
     if (ya) uid = String(ya);

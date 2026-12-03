@@ -43,9 +43,9 @@ const CRISIS = /\b(suicid|quitarme la vida|matarme|me quiero morir|quiero morir|
 const AUTOR_IA = /[^.\n]*\b(soy|estoy (?:basad[oa]|construid[oa]|hech[oa]|entrenad[oa])|funciono|uso el modelo|mi modelo|i am|i'm|based on|powered by)\b[^.\n]{0,60}\b(anthropic|claude|haiku|sonnet|opus|gemini|openai|chatgpt|gpt-?\d|llama|mistral)\b[^.\n]*\.?/gi;
 const limpiar = (t: string) => taparSecretos(String(t ?? "")).texto.replace(AUTOR_IA, "").trim();
 
-type Plan = "libre" | "impulso" | "ultra";
+type Plan = "libre" | "impulso" | "pro" | "ultra";
 // Nombres que ve la persona (los ids de los planes no cambian). Para renombrar un plan, se cambia solo aquí.
-const NOMBRE_PLAN: Record<Plan, string> = { libre: "Libre", impulso: "Plus", ultra: "Ultra" };
+const NOMBRE_PLAN: Record<Plan, string> = { libre: "Libre", impulso: "Plus", pro: "Pro", ultra: "Ultra" };
 const CREDITO_USD = 0.0025;
 const SONNET = { model: "claude-sonnet-5-5", pin: 2, pout: 10 };
 const MINIMO = 8;
@@ -266,7 +266,7 @@ Deno.serve(async (req) => {
   if (gasto && Number(gasto.total_usd) >= TOPE_TOTAL) return json(c, 503, { mensaje: "Elio está con mucha demanda en este momento. Inténtalo en unas horas." });
   const { data: planDb } = await admin.rpc("elio_plan", { u: user.id });
   const plan: Plan = (planDb as Plan) ?? "libre";
-  if (plan === "libre") return json(c, 403, { mensaje: `El modo agente (crear presentaciones) es parte de ${NOMBRE_PLAN.impulso} (3 por semana) y ${NOMBRE_PLAN.ultra} (10 por semana).`, codigo: "cupo", mejora: true });
+  if (plan === "libre") return json(c, 403, { mensaje: `El modo agente (crear presentaciones) es parte de ${NOMBRE_PLAN.impulso} (3 por semana), ${NOMBRE_PLAN.pro} (6 por semana) y ${NOMBRE_PLAN.ultra} (10 por semana).`, codigo: "cupo", mejora: true });
 
   const entrada = { tema, publico, n, con_base: base.length > 0 };
   const { data: reserva, error: errRes } = await admin.rpc("elio_reservar_agente", { u: user.id, t: "presentacion", titulo: tema, entrada, m: "orbita", cr: maximo });
@@ -278,7 +278,7 @@ Deno.serve(async (req) => {
       : tipo.includes("VENTANA") ? `Te faltan créditos para el máximo de esta tarea (${maximo}). Se renuevan ${fecha ? "el " + fecha : "pronto"}. Prueba con menos diapositivas.`
       : tipo.includes("SEMANA") ? `Usaste tus créditos de esta semana. Se renuevan el ${fecha}.`
       : "No pude empezar. Inténtalo de nuevo.";
-    return json(c, 429, { mensaje: msg, codigo: "cupo", mejora: plan === "impulso" });
+    return json(c, 429, { mensaje: msg, codigo: "cupo", mejora: plan === "impulso" || plan === "pro" });
   }
   const { tarea: tareaId, consumo: consumoId } = reserva as { tarea: number; consumo: number };
 
@@ -330,7 +330,7 @@ async function revisarDatos(c: Record<string, string>, usuario: string, b: { arc
   if (gasto && Number(gasto.total_usd) >= TOPE_TOTAL) return json(c, 503, { mensaje: "Elio está con mucha demanda en este momento. Inténtalo en unas horas." });
   const { data: planDb } = await admin.rpc("elio_plan", { u: usuario });
   const plan: Plan = (planDb as Plan) ?? "libre";
-  if (plan !== "ultra") return json(c, 403, { mensaje: `Revisar datos de un Excel es parte de ${NOMBRE_PLAN.ultra} (10 por semana).`, codigo: "cupo", mejora: true });
+  if (plan !== "ultra" && plan !== "pro") return json(c, 403, { mensaje: `Revisar datos de un Excel es parte de ${NOMBRE_PLAN.pro} (5 por semana) y ${NOMBRE_PLAN.ultra} (10 por semana).`, codigo: "cupo", mejora: true });
 
   const { data: reserva, error: errRes } = await admin.rpc("elio_reservar_agente", { u: usuario, t: "datos", titulo: resumen.archivo, entrada: resumen, m: "orbita", cr: MAX_DATOS });
   if (errRes) {
@@ -406,7 +406,7 @@ async function investigar(c: Record<string, string>, usuario: string, b: { pregu
   if (gasto && Number(gasto.total_usd) >= TOPE_TOTAL) return json(c, 503, { mensaje: "Elio está con mucha demanda en este momento. Inténtalo en unas horas." });
   const { data: planDb } = await admin.rpc("elio_plan", { u: usuario });
   const plan: Plan = (planDb as Plan) ?? "libre";
-  if (plan !== "ultra") return json(c, 403, { mensaje: `Investigar en la web con fuentes es parte de ${NOMBRE_PLAN.ultra} (10 por semana).`, codigo: "cupo", mejora: true });
+  if (plan !== "ultra" && plan !== "pro") return json(c, 403, { mensaje: `Investigar en la web con fuentes es parte de ${NOMBRE_PLAN.pro} (5 por semana) y ${NOMBRE_PLAN.ultra} (10 por semana).`, codigo: "cupo", mejora: true });
 
   const entrada = { pregunta, profundidad: prof };
   const { data: reserva, error: errRes } = await admin.rpc("elio_reservar_agente", { u: usuario, t: "investigacion", titulo: pregunta.slice(0, 200), entrada, m: "orbita", cr: max });

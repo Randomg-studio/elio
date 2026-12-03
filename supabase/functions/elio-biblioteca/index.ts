@@ -12,10 +12,11 @@ import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { extractText, getDocumentProxy } from "npm:unpdf@2.1.0";
 
-type Plan = "libre" | "impulso" | "ultra";
+type Plan = "libre" | "impulso" | "pro" | "ultra";
 const CUPOS: Record<Plan, { docs: number; bytes: number; archivo: number; paginasMes: number; preguntasDia: number }> = {
   libre: { docs: 3, bytes: 25 * 1024 * 1024, archivo: 5 * 1024 * 1024, paginasMes: 30, preguntasDia: 5 },
   impulso: { docs: 100, bytes: 500 * 1024 * 1024, archivo: 10 * 1024 * 1024, paginasMes: 600, preguntasDia: 40 },
+  pro: { docs: 200, bytes: 1024 * 1024 * 1024, archivo: 10 * 1024 * 1024, paginasMes: 1200, preguntasDia: 60 },
   ultra: { docs: 400, bytes: 2048 * 1024 * 1024, archivo: 20 * 1024 * 1024, paginasMes: 2000, preguntasDia: 100 },
 };
 const MAX_PAGINAS_PDF = 100;      // PDF más largos se rechazan con aviso
