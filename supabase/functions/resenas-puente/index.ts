@@ -182,6 +182,11 @@ Deno.serve(async (req) => {
       const { data: archivos } = await admin.storage.from("biblioteca").list(id, { limit: 1000 });
       if (archivos?.length) await admin.storage.from("biblioteca").remove(archivos.map((a) => `${id}/${a.name}`));
     } catch (e) { console.warn("eliminar archivos", String(e)); }
+    // Imágenes creadas por Elio (carpeta privada «imagenes/<id>/»)
+    try {
+      const { data: imgs } = await admin.storage.from("imagenes").list(id, { limit: 1000 });
+      if (imgs?.length) await admin.storage.from("imagenes").remove(imgs.map((a) => `${id}/${a.name}`));
+    } catch (e) { console.warn("eliminar imagenes", String(e)); }
     const { error: eDel } = await admin.auth.admin.deleteUser(id);
     if (eDel) { console.error("eliminar cuenta", eDel.message); return r(500, { ok: false, motivo: "error" }); }
     return r(200, { ok: true, eliminado: true, correo: (data as { correo?: string })?.correo ?? null });

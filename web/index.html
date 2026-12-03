@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Elio">
 <link rel="preload" href="fuentes/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=33">
+<link rel="stylesheet" href="app.css?v=35">
 </head>
 <body>
 <!-- Iconos (SVG reutilizables) -->
@@ -120,6 +120,7 @@
       <button id="m-biblioteca"><svg><use href="#i-capas"/></svg>Biblioteca<em class="nuevo">Nuevo</em></button>
       <button id="m-academico"><svg><use href="#i-lapiz"/></svg>Trabajos académicos<em class="nuevo">Nuevo</em></button>
       <button id="m-agente"><span class="ic-emoji" aria-hidden="true">🧩</span>Modo agente<em class="nuevo">Nuevo</em></button>
+      <button id="m-imagen"><span class="ic-emoji" aria-hidden="true">🎨</span>Crear imagen<em class="nuevo">Nuevo</em></button>
       <button id="m-tribunal"><span class="ic-emoji" aria-hidden="true">🗣️</span>Lleva tu idea a debate<em class="nuevo">Nuevo</em></button>
       <button id="ver-proyectos"><svg><use href="#i-carpeta"/></svg>Mis proyectos<em>Ultra</em></button>
     </nav>
@@ -140,6 +141,7 @@
       </button>
       <div class="menu-usuario vidrio oculto" id="menu-usuario" role="menu">
         <button id="ver-planes" role="menuitem">✦ Mejorar mi plan</button>
+        <button id="ver-uso" role="menuitem">📊 Mi uso</button>
         <button id="ir-admin" role="menuitem" hidden>Panel de administración</button>
         <button id="ver-inventario" role="menuitem">📦 Inventario de mi negocio</button>
         <button id="ver-resena" role="menuitem">Dejar mi reseña</button>
@@ -458,6 +460,16 @@
     </ul>
     <div class="a-fila fin"><button class="boton" type="button" id="mejora-planes">Ver planes</button><button class="boton principal oculto" type="button" data-activar-prueba>Probar Impulso 3 días gratis</button></div>
     <p class="nota prueba-nota oculto" id="mejora-prueba-nota">Una sola vez por persona. Sin tarjeta. Al terminar vuelves a Libre, sin cobros.</p>
+  </div>
+</div>
+
+<!-- Mi uso (SQL 42): créditos e imágenes que te quedan -->
+<div id="uso" class="modal oculto" role="dialog" aria-modal="true" aria-labelledby="uso-t">
+  <div class="modal-caja vidrio">
+    <button class="icono cerrar" data-cerrar aria-label="Cerrar">✕</button>
+    <h2 id="uso-t">📊 Mi uso</h2>
+    <p class="nota">Lo que te queda de tu plan y cuándo se renueva.</p>
+    <div id="uso-cuerpo" class="uso-cuerpo"></div>
   </div>
 </div>
 
@@ -797,6 +809,6 @@
 
 <div id="toast" role="status"></div>
 <script src="config.js?v=1"></script>
-<script type="module" src="app.js?v=51"></script>
+<script type="module" src="app.js?v=53"></script>
 </body>
 </html>

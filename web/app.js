@@ -31,6 +31,8 @@ DOMPurify.addHook('afterSanitizeAttributes', (n) => {
 });
 const md = (t) => DOMPurify.sanitize(marked.parse(t || ''), { ADD_ATTR: ['target'] });
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const leerLS = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const ponerLS = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('ver'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('ver'), 3200); }
 
 const almacen = (() => {
@@ -261,7 +263,11 @@ async function cargarEstado() {
   $('#lat-nombre').textContent = s.nombre || 'Tu cuenta';
   $('#iniciales').textContent = (s.nombre || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('') || '?';
   $('#ir-admin').hidden = !s.es_admin;
-  if (sb && !DEMO) { const { data: cr } = await sb.rpc('elio_mis_creditos'); if (cr) E.cred = cr; }
+  if (sb && !DEMO) {
+    const { data: cr } = await sb.rpc('elio_mis_creditos'); if (cr) E.cred = cr;
+    const { data: uso } = await sb.rpc('elio_mi_uso'); if (uso?.imagenes) E.imagenes = uso.imagenes;   // si falla (SQL 42 aún sin aplicar), solo faltan las barras de imágenes
+  }
+  if (DEMO) E.imagenes = { plan: s.plan, calidad: 'medium', creditos: 22, creditos_alta: 85, dia: { usadas: 0, tope: 2, renueva: new Date(Date.now() + 8 * 36e5).toISOString() }, semana: { usadas: 1, tope: 5, renueva: new Date(Date.now() + 4 * 864e5).toISOString() }, alta: { usadas: 0, tope: 0, renueva: new Date(Date.now() + 4 * 864e5).toISOString() } };
   if (DEMO) E.cred = { plan: s.plan, motores: MOTORES_PLAN[s.plan], ventana_max: 60, ventana_usado: 18, ventana_renueva: new Date(Date.now() + 3 * 36e5).toISOString(), semana_max: 340, semana_usado: 120, semana_renueva: new Date(Date.now() + 4 * 864e5).toISOString(), encuesta: false };
   pintarCreditos();
   if (s.pago_pendiente) $('#cupos').insertAdjacentHTML('beforeend', '<div>⏳ Tu pago está en revisión.</div>');
@@ -371,6 +377,7 @@ function burbujaElio() {
         cuerpo.append(acc);
       }
     },
+    tarjeta(el) { cuerpo.innerHTML = ''; cuerpo.append(el); },
     // Memoria automática: aviso visible de lo que Elio recordó, con «Olvidar» (SQL 29)
     recuerdo(nuevos, olvidados) {
       const n = document.createElement('div'); n.className = 'recuerdo-nota'; n.setAttribute('role', 'status');
@@ -652,6 +659,7 @@ async function enviar(texto, adjunto) {
     });
     if (!r.ok || !r.body) {
       const j = await r.json().catch(() => ({}));
+      if (j.codigo === 'registro' && /im[aá]genes/.test(j.mensaje || '')) { b.error(j.mensaje); pedirCuenta(j.mensaje); return; }
       if (j.codigo === 'registro') { b.error(j.mensaje); E.restantes = 0; guardarRestantes(); pintarRestantes(); pedirCuenta(j.mensaje); return; }
       b.error(j.mensaje || 'No pude responder. Revisa tu conexión.', r.status >= 500 && r.status !== 503 ? () => enviar(texto, adjunto) : null, j.codigo === 'cupo' || j.codigo === 'tope_libre');
       if (j.mejora || j.codigo === 'tope_libre') abrirMejora(j.mensaje);
@@ -659,6 +667,12 @@ async function enviar(texto, adjunto) {
       if (j.codigo === 'proyecto_cerrado') abrirProyectos();
       if (j.codigo === 'mejora') $('#aviso-mejora').classList.remove('oculto');
       return;
+    }
+    // El «jefe» del servidor decidió que el mensaje pide una imagen: se muestra la tarjeta (no se gastó nada)
+    if ((r.headers.get('content-type') || '').includes('application/json')) {
+      const j = await r.json().catch(() => ({}));
+      if (j.ruta === 'imagen') { b.tarjeta(armarTarjetaImagen(j.prompt || texto, j.imagenes)); abajo(); return; }
+      b.error('No pude responder. Inténtalo de nuevo.'); return;
     }
     const lector = r.body.getReader(), dec = new TextDecoder(); let buf = '', fallo = null, midNuevo = null, recuerdo = null;
     while (true) {
@@ -1222,14 +1236,162 @@ function pintarCreditos() {
     ? `🪐 Órbita · probadita: te quedan ${c.probadita_restante} de 3 esta semana — `
     : `${MOTORES[E.motor][0]} · te quedan ${quedan} créditos · ${renueva} — `;
   $('#medidor').classList.toggle('poco', quedan < MOTORES[E.motor][1] * 3);
-  const barra = (t, usado, max, pie) => `<div class="cupo">${t}: ${usado} de ${max}<div class="b"><i style="width:${Math.min(100, (usado / max) * 100)}%"></i></div><small>${pie}</small></div>`;
-  $('#cupos').innerHTML = barra('Créditos (5 horas)', c.ventana_usado, c.ventana_max, c.ventana_renueva ? `Se renuevan a las ${horaCorta(c.ventana_renueva)}` : 'Ventana libre')
-    + barra('Esta semana', c.semana_usado, c.semana_max, `Se renueva el ${diaCorto(c.semana_renueva)}`);
+  $('#cupos').innerHTML = barrasUso(['v', 's']) + '<button type="button" class="enlace ver-uso-lat">📊 Ver todo mi uso</button>';
+  $('#cupos .ver-uso-lat')?.addEventListener('click', abrirUso);
+  avisarCupos();
 }
 
+// ---------- Mi uso: créditos e imágenes (SQL 42) ----------
+const horaLima = (t) => new Date(t).toLocaleTimeString('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit', hour12: false });
+const renuevaLunes = (t) => `Se renueva el ${new Date(t).toLocaleDateString('es-PE', { timeZone: 'America/Lima', weekday: 'long', day: 'numeric' })} a las ${horaLima(t)}`;
+function listaCupos() {
+  const c = E.cred, im = E.imagenes, l = [];
+  if (c) {
+    l.push({ id: 'v', nombre: 'Créditos (5 horas)', usado: c.ventana_usado, max: c.ventana_max, renueva: c.ventana_renueva, pie: c.ventana_renueva ? `Se renuevan a las ${horaLima(c.ventana_renueva)}` : 'Ventana libre' });
+    l.push({ id: 's', nombre: 'Créditos de esta semana', usado: c.semana_usado, max: c.semana_max, renueva: c.semana_renueva, pie: renuevaLunes(c.semana_renueva) });
+  }
+  if (im) {
+    l.push({ id: 'id', nombre: 'Imágenes hoy', usado: im.dia.usadas, max: im.dia.tope, renueva: im.dia.renueva, pie: `Se renueva a las ${horaLima(im.dia.renueva)}` });
+    l.push({ id: 'is', nombre: 'Imágenes esta semana', usado: im.semana.usadas, max: im.semana.tope, renueva: im.semana.renueva, pie: renuevaLunes(im.semana.renueva) });
+    if (im.alta?.tope > 0) l.push({ id: 'ia', nombre: 'En calidad alta', usado: im.alta.usadas, max: im.alta.tope, renueva: im.alta.renueva, pie: renuevaLunes(im.alta.renueva) });
+  }
+  return l;
+}
+function barrasUso(solo) {
+  return listaCupos().filter((q) => !solo || solo.includes(q.id)).map((q) => `<div class="cupo">${esc(q.nombre)}: te quedan ${Math.max(0, q.max - q.usado)} de ${q.max}<div class="b"><i style="width:${q.max ? Math.min(100, (q.usado / q.max) * 100) : 0}%"></i></div><small>${esc(q.pie)}</small></div>`).join('');
+}
+// Un aviso al llegar al 80 % y otro al 100 % de cada cupo, una sola vez por ventana (la clave incluye la fecha de renovación)
+function avisarCupos() {
+  try {
+    const pendientes = [];
+    for (const q of listaCupos()) {
+      if (!q.max) continue;
+      const nivel = q.usado >= q.max ? 100 : q.usado / q.max >= 0.8 ? 80 : 0;
+      if (!nivel) continue;
+      const clave = `elio-aviso-cupo-${q.id}-${nivel}-${q.renueva || 'libre'}`;
+      if (!leerLS(clave)) pendientes.push({ clave, nivel, q });
+    }
+    pendientes.sort((a, b) => b.nivel - a.nivel);
+    const p = pendientes[0]; if (!p) return;
+    ponerLS(p.clave, '1');
+    toast(p.nivel === 100 ? `Llegaste al límite: ${p.q.nombre.toLowerCase()}. ${p.q.pie}.` : `Ya usaste el 80 % de: ${p.q.nombre.toLowerCase()}. Te quedan ${Math.max(0, p.q.max - p.q.usado)}.`);
+  } catch (e) { /* los avisos nunca cortan la app */ }
+}
+async function abrirUso() {
+  if (!E.sesion && !DEMO) return pedirCuenta('Crea tu cuenta para ver tu uso.');
+  $('#menu-usuario').classList.add('oculto'); cerrarLateral();
+  $('#uso').classList.remove('oculto');
+  await refrescarUso();
+  $('#uso-cuerpo').innerHTML = barrasUso() || '<p class="nota">Todavía no hay datos de uso.</p>';
+}
+async function refrescarUso() {
+  if (!sb || DEMO) return;
+  const { data } = await sb.rpc('elio_mi_uso');
+  if (data?.creditos) E.cred = data.creditos;
+  if (data?.imagenes) E.imagenes = data.imagenes;
+  pintarCreditos();
+}
+$('#ver-uso').addEventListener('click', abrirUso);
+
+// ---------- Crear imágenes (SQL 42): tarjeta en el chat con pedido editable, cupos y calidad ----------
+function armarTarjetaImagen(prompt, cupo) {
+  const im = cupo || E.imagenes;
+  const d = document.createElement('div'); d.className = 'tarjeta-img';
+  d.innerHTML = '<div class="ti-cab">🎨 Crear imagen</div>'
+    + '<textarea class="ti-prompt" rows="3" maxlength="1000" aria-label="Describe tu imagen" placeholder="Describe la imagen que quieres (ej.: una bodega de barrio al atardecer, con luz natural)"></textarea>'
+    + '<div class="ti-cupo nota" role="status"></div>'
+    + '<label class="ti-calidad oculto">Calidad: <select><option value="medium">Normal</option><option value="high">Alta</option></select></label>'
+    + '<div class="ti-botones"><button type="button" class="boton principal ti-crear">Crear</button><button type="button" class="boton ti-cancelar">Cancelar</button></div>'
+    + '<div class="ti-estado" role="status"></div>';
+  const q = (s) => d.querySelector(s);
+  q('.ti-prompt').value = prompt || '';
+  const sel = q('select');
+  const quedan = () => im ? { dia: Math.max(0, im.dia.tope - im.dia.usadas), sem: Math.max(0, im.semana.tope - im.semana.usadas), alta: im.alta ? Math.max(0, im.alta.tope - im.alta.usadas) : 0 } : null;
+  const pintar = () => {
+    const k = quedan(); if (!k) { q('.ti-cupo').textContent = ''; return; }
+    const alta = sel.value === 'high';
+    const cr = alta ? im.creditos_alta : im.creditos;
+    q('.ti-cupo').textContent = `Te quedan ${k.dia} hoy · ${k.sem} esta semana · gasta ${cr} créditos`;
+    const crear = q('.ti-crear');
+    crear.disabled = k.dia === 0 || k.sem === 0 || (alta && k.alta === 0);
+    if (k.dia === 0) q('.ti-estado').textContent = `Ya usaste tus imágenes de hoy. Se renuevan a las ${horaLima(im.dia.renueva)}.`;
+    else if (k.sem === 0) q('.ti-estado').textContent = `Ya usaste tus imágenes de esta semana. ${renuevaLunes(im.semana.renueva)}.`;
+    else q('.ti-estado').textContent = '';
+  };
+  if (im?.plan === 'ultra' && im.creditos_alta) {
+    q('.ti-calidad').classList.remove('oculto');
+    sel.options[0].textContent = `Normal (${im.creditos} créditos)`;
+    sel.options[1].textContent = `Alta (${im.creditos_alta} créditos, quedan ${quedan().alta} esta semana)`;
+  }
+  sel.addEventListener('change', pintar);
+  pintar();
+  q('.ti-cancelar').onclick = () => d.closest('.msg')?.remove();
+  q('.ti-crear').onclick = async () => {
+    const texto = q('.ti-prompt').value.trim();
+    if (texto.length < 4) return toast('Cuéntame qué imagen quieres crear.');
+    if (DEMO) return toast('Esto es una demostración: crear imágenes funciona con tu cuenta.');
+    const botones = d.querySelectorAll('button, textarea, select'); botones.forEach((x) => { x.disabled = true; });
+    q('.ti-estado').textContent = 'Creando tu imagen… (puede tardar hasta un minuto)';
+    try {
+      const s = (await sb.auth.getSession()).data;
+      const res = await fetch(`${CFG.SUPABASE_URL}/functions/v1/elio-agente`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY, 'x-elio-dispositivo': idDispositivo(), Authorization: `Bearer ${s.session.access_token}` }, body: JSON.stringify({ tarea: 'imagen', prompt: texto, ...(sel.value === 'high' && im?.plan === 'ultra' ? { calidad: 'high' } : {}) }) });
+      const r = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        botones.forEach((x) => { x.disabled = false; });
+        if (res.status === 503 && r.codigo === 'muy_pronto') { q('.ti-estado').textContent = 'Crear imágenes llega muy pronto'; q('.ti-crear').disabled = true; return; }
+        q('.ti-estado').textContent = r.mensaje || 'No pude crear la imagen. Inténtalo de nuevo.';
+        if (r.mejora) abrirMejora(r.mensaje); if (r.codigo === 'dispositivo') abrirDispositivos(r.mensaje);
+        pintarSinPisar(); return;
+      }
+      if (r.estado) E.cred = r.estado;
+      if (r.imagenes) E.imagenes = r.imagenes;
+      pintarCreditos();
+      d.innerHTML = '<div class="ti-cab">🎨 Tu imagen</div>';
+      const img = document.createElement('img'); img.className = 'ti-img'; img.alt = 'Imagen creada por Elio: ' + texto.slice(0, 120); img.src = r.url;
+      const acc = document.createElement('div'); acc.className = 'acciones';
+      const des = document.createElement('button'); des.type = 'button'; des.textContent = '⬇️ Descargar';
+      des.onclick = () => descargarImagen(r.url, r.id);
+      acc.append(des);
+      const nota = document.createElement('p'); nota.className = 'nota';
+      const k2 = E.imagenes ? `Te quedan ${Math.max(0, E.imagenes.dia.tope - E.imagenes.dia.usadas)} hoy y ${Math.max(0, E.imagenes.semana.tope - E.imagenes.semana.usadas)} esta semana. Esta imagen gastó ${r.creditos} créditos.` : '';
+      nota.textContent = k2;
+      const val = document.createElement('div'); val.className = 'valorar';
+      val.innerHTML = '<small>¿Te sirvió?</small><button type="button" data-u="1" title="Me sirvió">👍</button><button type="button" data-u="0" title="No me sirvió">👎</button>';
+      val.addEventListener('click', async (e) => {
+        const bt = e.target.closest('button[data-u]'); if (!bt || val.dataset.hecho) return;
+        const { error } = await sb.rpc('elio_valorar_imagen', { id: r.id, util: bt.dataset.u === '1' });
+        if (error) return toast('No se pudo guardar. Inténtalo de nuevo.');
+        val.dataset.hecho = '1';
+        val.querySelectorAll('button').forEach((x) => { x.disabled = true; x.classList.toggle('on', x === bt); });
+        val.querySelector('small').textContent = '¡Gracias!';
+      });
+      d.append(img, acc, nota, val);
+      abajo();
+    } catch {
+      botones.forEach((x) => { x.disabled = false; });
+      q('.ti-estado').textContent = 'Se cortó la conexión. Si no salió la imagen, no se cobró.';
+    }
+    function pintarSinPisar() { const t = q('.ti-estado').textContent; pintar(); if (!q('.ti-estado').textContent) q('.ti-estado').textContent = t; }
+  };
+  return d;
+}
+async function descargarImagen(url, id) {
+  try {
+    const blob = await (await fetch(url)).blob();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `elio-imagen-${id || Date.now()}.png`;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch { window.open(url, '_blank', 'noopener'); }
+}
+async function abrirCrearImagen() {
+  if (!E.sesion && !DEMO) return pedirCuenta('Crea tu cuenta gratis para hacer imágenes.');
+  cerrarLateral();
+  $('#vacio').classList.add('oculto'); document.body.classList.remove('vacio');
+  await refrescarUso();
+  const b = burbujaElio(); b.tarjeta(armarTarjetaImagen('', E.imagenes)); abajo();
+}
+$('#m-imagen').addEventListener('click', abrirCrearImagen);
+
 // ---------- Encuesta (una sola vez, se puede cerrar) ----------
-const leerLS = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-const ponerLS = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 function contarParaEncuesta() {
   if (DEMO || leerLS('elio_encuesta') || E.cred?.encuesta) return;
   const n = Number(leerLS('elio_mensajes_enc') || 0) + 1; ponerLS('elio_mensajes_enc', String(n));
