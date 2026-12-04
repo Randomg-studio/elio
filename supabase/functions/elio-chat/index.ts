@@ -965,7 +965,8 @@ Deno.serve(async (req) => {
     const hayCreditos = (m: Motor) => {
       if (plan === "libre" && m !== "chispa") return false;
       const cr = estimarCreditos(m);
-      return Number(eCred?.ventana_usado ?? 0) + cr <= Number(eCred?.ventana_max ?? 0) && Number(eCred?.semana_usado ?? 0) + cr <= Number(eCred?.semana_max ?? 0);
+      // R-246: en modo pruebas del Dueño la base avisa con ventana_libre / semana_libre
+      return (eCred?.ventana_libre === true || Number(eCred?.ventana_usado ?? 0) + cr <= Number(eCred?.ventana_max ?? 0)) && (eCred?.semana_libre === true || Number(eCred?.semana_usado ?? 0) + cr <= Number(eCred?.semana_max ?? 0));
     };
     // 1) Reglas gratis
     const esDocumento = !!cuerpo.documento || (!!cuerpo.adjunto && !String(cuerpo.adjunto.tipo ?? "").startsWith("image/"));

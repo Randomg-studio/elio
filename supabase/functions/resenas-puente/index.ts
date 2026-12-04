@@ -18,7 +18,11 @@
 //   { accion: "invitar", correo, plan: libre|impulso|pro|ultra, meses?, id_peticion, quien? } → { ok, id, cuenta_nueva, correo_enviado, plan, vence }
 //   { accion: "eliminar_pedir", id, id_peticion, quien? } → { ok, enviado_a: "rr***@flexgogroup.com", vence }  (código de 6 dígitos al correo del dueño, 10 min)
 //   { accion: "eliminar_confirmar", id, codigo, id_peticion, quien? } → { ok, eliminado: true, correo }  (borra archivos y cuenta; no se puede deshacer)
-//   Errores: { ok: false, motivo: plan|meses|medio|monto|operacion|operacion_repetida|usuario|dias|motivo|sin_plan|cantidad|correo|invitacion|admin|espera|sin_codigo|codigo_vencido|intentos|codigo|id_peticion|invalido|error }
+//   Modo pruebas del Dueño (R-246, SQL 49). La cuenta del Dueño es la única con es_admin; la consola nunca manda id ni correo.
+//   { accion: "pruebas_ver" } → { ok, limites: [{id,nombre}], libres: [], hasta, tope_dia_usd, gastado_hoy_usd, activo, registro: [{quien,que,cuando}] }
+//   { accion: "pruebas_guardar", libres: [ids], horas? 1-72 (24), tope_dia_usd? 1-20 (5), id_peticion, quien? } → { ok, activo, libres, hasta, tope_dia_usd } (libres vacío = apagar)
+//   { accion: "pruebas_apagar", id_peticion, quien? } → { ok, activo: false }
+//   Errores: { ok: false, motivo: limite|horas|tope|plan|meses|medio|monto|operacion|operacion_repetida|usuario|dias|motivo|sin_plan|cantidad|correo|invitacion|admin|espera|sin_codigo|codigo_vencido|intentos|codigo|id_peticion|invalido|error }
 // Secreto (lo pone el usuario en Edge Functions › Secrets): RESENAS_PUENTE_SECRETO. Nunca en el código.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -103,11 +107,11 @@ Deno.serve(async (req) => {
   // ---------- Administrar Elio desde la consola (R-201, SQL 34). Nunca se exponen conversaciones. ----------
   const quien = String(b.quien ?? "Dueño").replace(/[<>]/g, "").slice(0, 80);
   const idPet = String(b.id_peticion ?? "");
-  const escribe = ["activar_plan", "extender", "creditos", "pausar", "reactivar", "invitar", "eliminar_pedir", "eliminar_confirmar"].includes(String(b.accion));
+  const escribe = ["activar_plan", "extender", "creditos", "pausar", "reactivar", "invitar", "eliminar_pedir", "eliminar_confirmar", "pruebas_guardar", "pruebas_apagar"].includes(String(b.accion));
   if (escribe && !/^[A-Za-z0-9_-]{8,70}$/.test(idPet)) return r(400, { ok: false, motivo: "id_peticion" });
   const errorDe = (e: { message?: string } | null) => {
     const m = String(e?.message ?? "");
-    const c = ["PLAN", "MESES", "MEDIO", "MONTO", "OPERACION_REPETIDA", "OPERACION", "USUARIO", "DIAS", "MOTIVO", "SIN_PLAN", "CANTIDAD", "ADMIN", "ESPERA", "SIN_CODIGO", "CODIGO_VENCIDO", "INTENTOS", "CODIGO"].find((k) => m.includes(k));
+    const c = ["PLAN", "MESES", "MEDIO", "MONTO", "OPERACION_REPETIDA", "OPERACION", "USUARIO", "DIAS", "MOTIVO", "SIN_PLAN", "CANTIDAD", "ADMIN", "ESPERA", "SIN_CODIGO", "CODIGO_VENCIDO", "INTENTOS", "CODIGO", "LIMITE", "HORAS", "TOPE"].find((k) => m.includes(k));
     return r(c === "USUARIO" ? 404 : c ? 400 : 500, { ok: false, motivo: c ? c.toLowerCase() : "error" });
   };
 
@@ -165,6 +169,25 @@ Deno.serve(async (req) => {
       vence = (data as { vence?: string })?.vence ?? null;
     }
     return r(200, { ok: true, id: uid, cuenta_nueva: nueva, correo_enviado: nueva, plan, vence });
+  }
+
+  // ---------- Modo pruebas del Dueño (R-246, SQL 49): el Dueño es la única cuenta con es_admin, no se manda id ----------
+  if (b.accion === "pruebas_ver") {
+    const { data, error } = await admin.rpc("elio_puente_pruebas_ver");
+    return error ? errorDe(error) : r(200, data);
+  }
+  if (b.accion === "pruebas_guardar") {
+    if (!Array.isArray(b.libres) || b.libres.length > 20 || b.libres.some((x) => typeof x !== "string")) return r(400, { ok: false, motivo: "invalido" });
+    const num = (v: unknown, def: number) => v === undefined || v === null ? def : Number(v);
+    const horas = num(b.horas, 24), tope = num(b.tope_dia_usd, 5);
+    if (!Number.isInteger(horas)) return r(400, { ok: false, motivo: "horas" });
+    if (!Number.isFinite(tope)) return r(400, { ok: false, motivo: "tope" });
+    const { data, error } = await admin.rpc("elio_puente_pruebas_guardar", { libres: (b.libres as string[]).map((x) => x.slice(0, 40)), horas, tope, quien, id_peticion: idPet });
+    return error ? errorDe(error) : r(200, data);
+  }
+  if (b.accion === "pruebas_apagar") {
+    const { data, error } = await admin.rpc("elio_puente_pruebas_apagar", { quien, id_peticion: idPet });
+    return error ? errorDe(error) : r(200, data);
   }
 
   // Eliminar cuenta (SQL 36): 1) pedir código → llega SIEMPRE a rrios@flexgogroup.com (fijo en la base); 2) confirmar con el código.
