@@ -2160,6 +2160,12 @@ async function llamarBiblioteca(cuerpo) {
   if (!r.ok) throw new Error(j.mensaje || 'No se pudo completar. Inténtalo de nuevo.');
   return j;
 }
+// Mi historial: el mismo panel lateral muestra la lista de chats; la flecha vuelve al menú
+$('#m-historial').addEventListener('click', () => {
+  $('#lateral').classList.add('modo-historial');
+  setTimeout(() => $('#buscar-chats')?.focus({ preventScroll: true }), 50);
+});
+$('#cerrar-historial').addEventListener('click', () => $('#lateral').classList.remove('modo-historial'));
 $('#m-biblioteca').addEventListener('click', () => {
   if (!E.sesion) return pedirCuenta('Crea tu cuenta gratis para guardar tus documentos en tu Biblioteca.');
   cerrarLateral(); abrirBiblioteca();
