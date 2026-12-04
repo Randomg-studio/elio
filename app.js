@@ -110,11 +110,20 @@ $('#f-nueva').addEventListener('submit', async (e) => {
 
 
 // ---------- Contraseñas: ver/ocultar y medidor de fuerza ----------
-document.querySelectorAll('.ojo').forEach((b) => b.addEventListener('click', () => {
-  const inp = b.previousElementSibling, ver = inp.type === 'password';
-  inp.type = ver ? 'text' : 'password'; b.innerHTML = `<svg><use href="#i-${ver ? 'ojo' : 'ojo-no'}"/></svg>`;
+// Un solo manejador para todos los ojitos (también los que aparezcan después); no quita el foco del campo (Safari y móvil)
+document.addEventListener('pointerdown', (e) => { if (e.target.closest?.('.ojo')) e.preventDefault(); });
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('.ojo'); if (!b) return;
+  e.preventDefault();
+  const inp = b.closest('label')?.querySelector('input[type="password"], input[data-clave]') || b.previousElementSibling;
+  if (!inp) return;
+  inp.dataset.clave = '1';
+  const ver = inp.getAttribute('type') === 'password';
+  inp.setAttribute('type', ver ? 'text' : 'password');
+  b.innerHTML = `<svg><use href="#i-${ver ? 'ojo' : 'ojo-no'}"/></svg>`;
   b.setAttribute('aria-label', ver ? 'Ocultar contraseña' : 'Mostrar contraseña');
-}));
+  b.setAttribute('aria-pressed', ver ? 'true' : 'false');
+});
 function fuerzaClave(c) {
   let p = 0;
   if (c.length >= 8) p++; if (c.length >= 12) p++;

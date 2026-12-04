@@ -468,7 +468,7 @@ body.es-invitado .enc-vincular{display:none}
 .nota-ia a{color:inherit}
 
 /* v20: Mis proyectos, ramas, fijar y menú de chat */
-.campo-simple{width:100%;box-sizing:border-box;background:rgba(255,255,255,.05);border:1px solid var(--linea);border-radius:12px;color:var(--texto);padding:9px 12px;font:inherit;font-size:14px;margin:6px 0;resize:vertical}
+.campo-simple,input.campo-simple:not([type="checkbox"]){width:100%;box-sizing:border-box;background:rgba(255,255,255,.05);border:1px solid var(--linea);border-radius:12px;color:var(--texto);padding:9px 12px;font:inherit;font-size:14px;margin:6px 0;resize:vertical}
 #proyectos section[hidden],#proyectos form[hidden],#proyectos [hidden]{display:none}
 .proy-item{display:block;width:100%;text-align:left;color:var(--texto);font:inherit;cursor:pointer}
 .proy-item:hover{border-color:var(--cian)}
@@ -662,3 +662,5 @@ body.es-invitado .enc-vincular{display:none}
 .editar-botones{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
 .editar-botones .boton{width:auto;padding:6px 14px;font-size:13px}
 .motivo-valor .boton{width:auto;padding:4px 12px;font-size:12px}
+
+input[data-clave][type="text"]{-webkit-text-security:none}
