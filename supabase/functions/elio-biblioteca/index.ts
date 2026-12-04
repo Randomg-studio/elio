@@ -41,6 +41,16 @@ const cors = (o: string | null) => ({
 const json = (c: Record<string, string>, status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...c, "Content-Type": "application/json" } });
 const hoyLima = () => new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" })).toISOString().slice(0, 10);
+// IP real del cliente: cf-connecting-ip, luego x-real-ip, luego el ULTIMO valor de x-forwarded-for (el primero lo puede inventar el atacante).
+function ipCliente(req: Request): string {
+  const cf = (req.headers.get("cf-connecting-ip") ?? "").trim();
+  if (cf) return cf;
+  const real = (req.headers.get("x-real-ip") ?? "").trim();
+  if (real) return real;
+  const partes = (req.headers.get("x-forwarded-for") ?? "").split(",").map((p) => p.trim()).filter(Boolean);
+  return partes.length ? partes[partes.length - 1] : "sin-ip";
+}
+
 async function sha256(t: string) {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -193,7 +203,7 @@ Deno.serve(async (req) => {
     const hora = new Date(Date.now() - 3600_000).toISOString();
     const { count: subidasHora } = await admin.from("documentos").select("id", { count: "exact", head: true }).eq("usuario", user.id).gte("creado", hora);
     if ((subidasHora ?? 0) >= SUBIDAS_HORA_PERSONA) return quitar("Subiste muchos archivos en la última hora. Espera un rato.", 429);
-    const ip = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "sin-ip";
+    const ip = ipCliente(req);
     const huellaIp = "subir:" + await sha256(`${SAL}|${ip}|${new Date().toISOString().slice(0, 13)}`);
     const nIp = Number((await admin.rpc("elio_invitado_sumar", { h: huellaIp })).data ?? 0);
     if (nIp > SUBIDAS_HORA_IP) return quitar("Hay demasiadas subidas desde tu conexión. Espera un rato.", 429);

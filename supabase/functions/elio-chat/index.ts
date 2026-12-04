@@ -17,6 +17,16 @@ const luhn = (d: string) => {
   for (let i = d.length - 1; i >= 0; i--) { let n = d.charCodeAt(i) - 48; if (par) { n *= 2; if (n > 9) n -= 9; } s += n; par = !par; }
   return s % 10 === 0;
 };
+// IP real del cliente: cf-connecting-ip, luego x-real-ip, luego el ULTIMO valor de x-forwarded-for (el primero lo puede inventar el atacante).
+function ipCliente(req: Request): string {
+  const cf = (req.headers.get("cf-connecting-ip") ?? "").trim();
+  if (cf) return cf;
+  const real = (req.headers.get("x-real-ip") ?? "").trim();
+  if (real) return real;
+  const partes = (req.headers.get("x-forwarded-for") ?? "").split(",").map((p) => p.trim()).filter(Boolean);
+  return partes.length ? partes[partes.length - 1] : "sin-ip";
+}
+
 function taparSecretos(texto: string): { texto: string; hallados: Hallazgo[] } {
   const h = new Set<Hallazgo>();
   let t = String(texto ?? "");
@@ -737,7 +747,7 @@ Deno.serve(async (req) => {
 
   // Escudo de enlaces (R-219): ANTES de la IA, del cupo y de guardar. Lo peligroso no llega a la IA ni queda guardado.
   // Invitados: la pausa va por conexión (IP y día), sin el navegador, para que cambiar de navegador no la esquive.
-  const ipEsc = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "sin-ip";
+  const ipEsc = ipCliente(req);
   const quienEsc = user?.id ?? "inv:" + await sha256(`${SAL}|${ipEsc}|${hoy}`);
   // Tope antes del escudo (guardián 30-nov): nadie puede usar a Elio para consultar el escudo sin freno.
   const topeEscudo = async () => {
@@ -768,7 +778,7 @@ Deno.serve(async (req) => {
     if (IMAGENES_ON && texto && !crisis && await quiereImagen(texto)) return json(c, 401, { mensaje: "Crea tu cuenta gratis para hacer imágenes.", codigo: "registro" });
     if (gasto && Number(gasto.libre_usd) >= TOPE_LIBRE)
       return json(c, 503, { mensaje: "Las preguntas gratis de hoy se agotaron. Crea tu cuenta y vuelve mañana.", codigo: "registro" });
-    const ip = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "sin-ip";
+    const ip = ipCliente(req);
     const huella = await sha256(`${SAL}|${ip}|${req.headers.get("user-agent") ?? ""}|${hoy}`);
     const huellaIp = "ip:" + await sha256(`${SAL}|${ip}|${hoy}`);
     const { data: usadas } = await admin.rpc("elio_invitado_cuantas", { h: huella });
