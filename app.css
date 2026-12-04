@@ -637,3 +637,12 @@ body.es-invitado .enc-vincular{display:none}
   .ti-nueva{animation:ti-fundido .3s ease-out both}
   @keyframes ti-fundido{from{opacity:0}to{opacity:1}}
 }
+
+/* Mi historial: el panel lateral cambia a la lista de chats (sin cambiar de página) y una flecha vuelve al menú */
+#lateral .lat-recientes{display:none}
+#lateral.modo-historial .lat-recientes{display:flex;border-top:0;padding-top:0}
+#lateral.modo-historial .menu,#lateral.modo-historial #nuevo-chat,#lateral.modo-historial .lat-plan,#lateral.modo-historial .lat-invitado{display:none}
+.hist-cab{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.hist-cab .lat-titulo{margin:0;font-size:15px;font-weight:700;color:var(--texto,#fff)}
+.hist-cab .icono{width:34px;height:34px}
+#lateral.modo-historial #lista-chats{flex:1;min-height:0;overflow-y:auto}

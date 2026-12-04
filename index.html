@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Elio">
 <link rel="preload" href="fuentes/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=39">
+<link rel="stylesheet" href="app.css?v=40">
 </head>
 <body>
 <!-- Iconos (SVG reutilizables) -->
@@ -39,6 +39,8 @@
     <symbol id="i-enviar" viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4Z"/></symbol>
     <symbol id="i-campana" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/></symbol>
     <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+    <symbol id="i-reloj" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-atras" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
     <symbol id="i-abajo" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="i-derecha" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
     <symbol id="i-puntos" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
@@ -118,13 +120,14 @@
       <button class="on" id="m-inicio"><svg><use href="#i-casa"/></svg>Inicio</button>
       <button id="m-herramientas"><svg><use href="#i-cuadros"/></svg>Mi día<em class="nuevo">Nuevo</em></button>
       <button id="m-biblioteca"><svg><use href="#i-capas"/></svg>Biblioteca<em class="nuevo">Nuevo</em></button>
+      <button id="m-historial"><svg><use href="#i-reloj"/></svg>Mi historial</button>
       <button id="m-academico"><svg><use href="#i-lapiz"/></svg>Trabajos académicos<em class="nuevo">Nuevo</em></button>
       <button id="m-agente"><span class="ic-emoji" aria-hidden="true">🧩</span>Modo agente<em class="nuevo">Nuevo</em></button>
       <button id="m-tribunal"><span class="ic-emoji" aria-hidden="true">🗣️</span>Lleva tu idea a debate<em class="nuevo">Nuevo</em></button>
       <button id="ver-proyectos"><svg><use href="#i-carpeta"/></svg>Mis proyectos<em>Ultra</em></button>
     </nav>
     <div class="lat-recientes">
-      <p class="lat-titulo">Conversaciones recientes</p>
+      <div class="hist-cab"><button class="icono" id="cerrar-historial" type="button" aria-label="Volver al menú"><svg><use href="#i-atras"/></svg></button><p class="lat-titulo">Mi historial</p></div>
       <input type="search" id="buscar-chats" class="buscar-chats" placeholder="🔎 Buscar en mis chats" aria-label="Buscar en mis chats" maxlength="80">
       <nav id="lista-chats" aria-label="Tus conversaciones"></nav>
       <button class="enlace ver-mas oculto" id="ver-mas"><svg><use href="#i-abajo"/></svg>Ver más</button>
@@ -814,6 +817,6 @@
 
 <div id="toast" role="status"></div>
 <script src="config.js?v=1"></script>
-<script type="module" src="app.js?v=58"></script>
+<script type="module" src="app.js?v=59"></script>
 </body>
 </html>
