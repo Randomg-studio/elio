@@ -753,7 +753,10 @@ async function crearImagen(c: Record<string, string>, usuario: string, b: { prom
         try { g = await generarGoogle(claveGoogle!, descripcion, Deno.env.get("MODELO_IMAGEN_PRO") ?? "gemini-3-pro-image", formato, 70_000); } catch (e) { console.error("elio-agente diseno_pro", e); g = null; }
         if (g && g.ok === false && g.motivo !== "bloqueo") g = null;   // falló por algo que no es de seguridad
         // Se reintenta con la Básica y se cobra la Básica
-        if (!g) { calidad = "basica"; creditos = 14; }
+        if (!g) {   // si venía de la bolsa del mes (0 créditos), sigue sin cobrar y devuelve el cupo de la bolsa
+          calidad = "basica"; creditos = Math.min(creditos, 14);
+          await admin.from("tareas_agente").update({ entrada: { calidad: "basica", bolsa: false } }).eq("id", tareaId);
+        }
       }
       if (!g) g = await generarGoogle(claveGoogle!, descripcion, modeloBasica, formatoBasica, eraPro ? 70_000 : 120_000);
       if (g.ok === false && g.motivo === "sin_imagen") throw new Error("sin imagen");
