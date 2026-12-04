@@ -349,9 +349,33 @@ $('#nuevo-chat').addEventListener('click', nuevoChat);
 
 // ---------- Mensajes ----------
 function abajo() { const c = $('#conversacion'); c.scrollTop = c.scrollHeight; }
+// Íconos pequeños para las acciones bajo los mensajes (símbolos de index.html)
+const ico = (id) => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
+function btnIco(id, titulo, onclick) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'ia'; b.title = titulo; b.setAttribute('aria-label', titulo); b.innerHTML = ico(id);
+  if (onclick) b.onclick = onclick; return b;
+}
+function btnCopiar(texto) {
+  const b = btnIco('i-copiar', 'Copiar');
+  b.onclick = () => navigator.clipboard.writeText(texto).then(() => { b.innerHTML = ico('i-check'); setTimeout(() => { b.innerHTML = ico('i-copiar'); }, 1500); }, () => toast('No se pudo copiar.'));
+  return b;
+}
 function burbujaYo(texto, adjunto) {
-  const d = document.createElement('div'); d.className = 'msg yo';
+  const d = document.createElement('div'); d.className = 'msg yo'; d._texto = texto;
   d.innerHTML = `<div class="cuerpo">${adjunto ? `<span class="adj">📎 ${esc(adjunto)}</span>` : ''}${esc(texto)}</div>`;
+  const cuerpo = d.querySelector('.cuerpo'), acc = document.createElement('div'); acc.className = 'acciones acc-ia';
+  acc.append(btnCopiar(texto));
+  acc.append(btnIco('i-lapiz', 'Editar', () => {
+    if (d.querySelector('.editar-msg')) return;
+    const previo = cuerpo.innerHTML; acc.style.display = 'none';
+    if (adjunto) toast('El mensaje editado se envía sin el archivo adjunto.');
+    cuerpo.innerHTML = '<textarea class="editar-msg" rows="3" maxlength="8000" aria-label="Editar mensaje"></textarea><div class="editar-botones"><button type="button" class="boton" data-x>Cancelar</button><button type="button" class="boton principal" data-ok>Enviar</button></div>';
+    const ta = cuerpo.querySelector('textarea'); ta.value = texto; ta.focus();
+    const cerrar = () => { cuerpo.innerHTML = previo; acc.style.display = ''; };
+    cuerpo.querySelector('[data-x]').onclick = cerrar;
+    cuerpo.querySelector('[data-ok]').onclick = () => { const nuevo = ta.value.trim(); if (!nuevo) return; if (E.enviando) return toast('Espera a que Elio termine de responder.'); cerrar(); enviar(nuevo); };
+  }));
+  d.append(acc);
   $('#mensajes').append(d); return d;
 }
 function burbujaElio() {
@@ -368,21 +392,20 @@ function burbujaElio() {
         if (!final || sinEnlaces) { a.removeAttribute('href'); a.classList.add('enlace-espera'); a.title = 'El enlace se activa cuando Elio termina de escribir'; }
       });
       if (final) {
-        const acc = document.createElement('div'); acc.className = 'acciones';
-        acc.innerHTML = '<button data-a="copiar">📋 Copiar</button>';
-        acc.querySelector('button').onclick = () => navigator.clipboard.writeText(t).then(() => toast('Copiado ✔'));
+        const acc = document.createElement('div'); acc.className = 'acciones acc-ia';
+        acc.append(btnCopiar(t));
+        if (mid && !E.invitado && !DEMO) botonesValorar(mid, acc);
+        acc.append(btnIco('i-rehacer', 'Rehacer', () => {
+          let p = d.previousElementSibling; while (p && !p.classList.contains('yo')) p = p.previousElementSibling;
+          if (!p?._texto) return toast('No encontré el mensaje para rehacer.');
+          if (E.enviando) return toast('Espera a que Elio termine de responder.');
+          enviar(p._texto);
+        }));
         if ('speechSynthesis' in window) {
-          const oir = document.createElement('button'); oir.textContent = '🔊 Escuchar'; oir.title = 'Leer la respuesta en voz alta';
-          oir.onclick = () => leerEnVoz(t, oir); acc.append(oir);
+          const oir = btnIco('i-voz', 'Escuchar'); oir.onclick = () => leerEnVoz(t, oir); acc.append(oir);
         }
-        const des = document.createElement('button'); des.textContent = '⬇️ Descargar'; des.title = 'Descargar esta respuesta en PDF, Word o texto';
-        des.onclick = () => abrirDescargar({ titulo: ($('#titulo-chat')?.textContent || 'Respuesta de Elio').trim() || 'Respuesta de Elio', mensajes: [{ rol: 'assistant', texto: t }], que: 'esta respuesta' });
-        acc.append(des);
-        if (mid && !E.invitado && !DEMO) acc.append(botonesValorar(mid));
-        if (mid && E.cred?.plan === 'ultra') {
-          const r = document.createElement('button'); r.textContent = '🌿 Rama desde aquí'; r.title = 'Copia el chat hasta esta respuesta para probar otro camino (máximo 5 ramas por chat)';
-          r.onclick = () => crearRama(mid); acc.append(r);
-        }
+        acc.append(btnIco('i-bajar', 'Descargar', () => abrirDescargar({ titulo: ($('#titulo-chat')?.textContent || 'Respuesta de Elio').trim() || 'Respuesta de Elio', mensajes: [{ rol: 'assistant', texto: t }], que: 'esta respuesta' })));
+        if (mid && E.cred?.plan === 'ultra') acc.append(btnIco('i-rama', 'Rama desde aquí', () => crearRama(mid)));
         cuerpo.append(acc);
       }
     },
@@ -411,35 +434,25 @@ function burbujaElio() {
   };
 }
 
-// «¿Te sirvió?»: Buena / Regular / Mala y un motivo opcional. Se guarda solo la valoración, el motivo, el motor y la fecha.
-const MOTIVOS_VALOR = ['Tenía errores', 'Incompleta', 'Muy larga', 'No entendió mi pregunta', 'Otro'];
-function botonesValorar(mid) {
-  const caja = document.createElement('span'); caja.className = 'valorar';
-  caja.innerHTML = '<small>¿Te sirvió?</small><button data-v="buena" title="Buena">👍 Buena</button><button data-v="regular" title="Regular">😐 Regular</button><button data-v="mala" title="Mala">👎 Mala</button>';
-  caja.addEventListener('click', async (e) => {
-    const v = e.target.closest('button')?.dataset.v; if (!v) return;
-    const { error } = await sb.rpc('elio_valorar', { m: mid, valor: v, motivo: null });
-    if (error) return toast('No se pudo guardar. Inténtalo de nuevo.');
-    caja.querySelectorAll('button').forEach((b) => b.classList.toggle('activo', b.dataset.v === v));
-    caja.querySelector('.motivo-valor')?.remove();
-    if (v === 'buena') return toast('¡Gracias! 💙');
-    const m = document.createElement('span'); m.className = 'motivo-valor';
-    m.innerHTML = `<small>¿Qué faltó? (opcional, sin datos personales)</small>${MOTIVOS_VALOR.map((x) => `<button type="button" data-m="${x}">${x}</button>`).join('')}<input maxlength="200" placeholder="Cuéntanos en pocas palabras" aria-label="Motivo"><button type="button" data-enviar>Enviar</button>`;
-    let elegido = '';
-    m.addEventListener('click', async (ev) => {
-      const b = ev.target.closest('button'); if (!b) return;
-      if (b.dataset.m) { elegido = b.dataset.m; m.querySelectorAll('[data-m]').forEach((x) => x.classList.toggle('activo', x === b)); return; }
-      if (b.dataset.enviar !== undefined) {
-        const extra = m.querySelector('input').value.trim();
-        const motivo = [elegido, extra].filter(Boolean).join(': ').slice(0, 200) || null;
-        const { error: err } = await sb.rpc('elio_valorar', { m: mid, valor: v, motivo });
-        if (err) return toast('No se pudo guardar. Inténtalo de nuevo.');
-        m.remove(); toast('¡Gracias! Nos ayuda a mejorar Elio 💙');
-      }
-    });
-    caja.append(m);
-  });
-  return caja;
+// 👍 / 👎: guarda «buena» o «mala»; con 👎 aparece una línea opcional para decir qué faltó. Se guarda solo la valoración, el motivo, el motor y la fecha.
+function botonesValorar(mid, acc) {
+  const si = btnIco('i-pulgar-si', 'Me sirvió'), no = btnIco('i-pulgar-no', 'No me sirvió');
+  let linea = null;
+  const marcar = (v) => { si.classList.toggle('activo', v === 'buena'); no.classList.toggle('activo', v === 'mala'); si.setAttribute('aria-pressed', String(v === 'buena')); no.setAttribute('aria-pressed', String(v === 'mala')); };
+  const guardar = async (v, motivo) => { const { error } = await sb.rpc('elio_valorar', { m: mid, valor: v, motivo: motivo ?? null }); if (error) { toast('No se pudo guardar. Inténtalo de nuevo.'); return false; } return true; };
+  si.onclick = async () => { if (!(await guardar('buena'))) return; marcar('buena'); linea?.remove(); linea = null; toast('¡Gracias! 💙'); };
+  no.onclick = async () => {
+    if (!(await guardar('mala'))) return; marcar('mala'); linea?.remove();
+    linea = document.createElement('div'); linea.className = 'motivo-valor';
+    linea.innerHTML = '<small>¿Qué faltó? (opcional)</small><input maxlength="200" placeholder="Cuéntanos en pocas palabras, sin datos personales" aria-label="¿Qué faltó?"><button type="button" class="boton">Enviar</button>';
+    linea.querySelector('button').onclick = async () => {
+      const motivo = linea.querySelector('input').value.trim().slice(0, 200);
+      if (motivo && !(await guardar('mala', motivo))) return;
+      linea.remove(); linea = null; toast('¡Gracias! Nos ayuda a mejorar Elio 💙');
+    };
+    acc.after(linea);
+  };
+  acc.append(si, no);
 }
 
 // ===== Guardia de privacidad en el navegador (misma lógica que el servidor; manual EL-SEG-001). El dato tapado nunca sale de tu equipo. =====
@@ -490,13 +503,13 @@ const CANARIO_WEB = "ELIO-CANARIO-7Q2X-NO-REVELAR";
 
 // ---------- Voz: dictar (micrófono) y escuchar respuestas, con lo que trae el navegador (sin costo) ----------
 function leerEnVoz(texto, boton) {
-  if (speechSynthesis.speaking) { speechSynthesis.cancel(); document.querySelectorAll('.leyendo').forEach((b) => { b.classList.remove('leyendo'); b.textContent = '🔊 Escuchar'; }); if (boton?.dataset.sonando) { delete boton.dataset.sonando; return; } }
+  if (speechSynthesis.speaking) { speechSynthesis.cancel(); document.querySelectorAll('.leyendo').forEach((b) => { b.classList.remove('leyendo'); b.innerHTML = ico('i-voz'); }); if (boton?.dataset.sonando) { delete boton.dataset.sonando; return; } }
   const limpio = String(texto).replace(/```[\s\S]*?```/g, ' (bloque de código) ').replace(/[#*_>`|~]/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 4000);
   const u = new SpeechSynthesisUtterance(limpio); u.lang = 'es-PE';
   const voz = speechSynthesis.getVoices().find((v) => /^es-(PE|419|MX|US)/i.test(v.lang)) || speechSynthesis.getVoices().find((v) => /^es/i.test(v.lang));
   if (voz) u.voice = voz;
-  u.onend = () => { boton.classList.remove('leyendo'); boton.textContent = '🔊 Escuchar'; delete boton.dataset.sonando; };
-  boton.classList.add('leyendo'); boton.textContent = '⏹ Detener'; boton.dataset.sonando = '1';
+  u.onend = () => { boton.classList.remove('leyendo'); boton.innerHTML = ico('i-voz'); delete boton.dataset.sonando; };
+  boton.classList.add('leyendo'); boton.innerHTML = ico('i-parar'); boton.dataset.sonando = '1';
   speechSynthesis.speak(u);
 }
 // Dictado mejorado (28-nov-2026):
@@ -1275,6 +1288,7 @@ function listaCupos() {
   if (im && IMAGENES_ON) {
     l.push({ id: 'id', nombre: 'Imágenes hoy', usado: im.dia.usadas, max: im.dia.tope, renueva: im.dia.renueva, pie: `Se renueva a las ${horaLima(im.dia.renueva)}` });
     l.push({ id: 'is', nombre: 'Imágenes esta semana', usado: im.semana.usadas, max: im.semana.tope, renueva: im.semana.renueva, pie: renuevaLunes(im.semana.renueva) });
+    if (im.bolsa?.tope > 0) l.push({ id: 'ib', nombre: 'Diseños Pro del mes (sin créditos)', usado: im.bolsa.usadas, max: im.bolsa.tope, renueva: im.bolsa.renueva, pie: `Se renueva el ${new Date(im.bolsa.renueva).toLocaleDateString('es-PE', { timeZone: 'America/Lima', day: 'numeric', month: 'long' })}` });
     if (im.alta?.tope > 0) l.push({ id: 'ia', nombre: 'Imagen Pro alta', usado: im.alta.usadas, max: im.alta.tope, renueva: im.alta.renueva, pie: renuevaLunes(im.alta.renueva) });
   }
   return l;
@@ -1371,21 +1385,18 @@ function crearImagenDirecto(prompt, d) {
       const img = document.createElement('img'); img.className = 'ti-img ti-nueva'; img.alt = 'Imagen creada por Elio: ' + texto.slice(0, 120);
       img.onload = () => {
         d.innerHTML = '';
-        const acc = document.createElement('div'); acc.className = 'acciones';
-        const des = document.createElement('button'); des.type = 'button'; des.textContent = '⬇️ Descargar';
-        des.onclick = () => descargarImagen(r.url, r.id);
-        acc.append(des);
-        const val = document.createElement('div'); val.className = 'valorar';
-        val.innerHTML = '<small>¿Te sirvió?</small><button type="button" data-u="1" title="Me sirvió">👍</button><button type="button" data-u="0" title="No me sirvió">👎</button>';
-        val.addEventListener('click', async (e) => {
-          const bt = e.target.closest('button[data-u]'); if (!bt || val.dataset.hecho) return;
-          const { error } = await sb.rpc('elio_valorar_imagen', { id: r.id, util: bt.dataset.u === '1' });
+        const acc = document.createElement('div'); acc.className = 'acciones acc-ia';
+        const des = btnIco('i-bajar', 'Descargar', () => descargarImagen(r.url, r.id));
+        const si = btnIco('i-pulgar-si', 'Me sirvió'), no = btnIco('i-pulgar-no', 'No me sirvió');
+        const votar = async (bt, util) => {
+          if (acc.dataset.hecho) return;
+          const { error } = await sb.rpc('elio_valorar_imagen', { id: r.id, util });
           if (error) return toast('No se pudo guardar. Inténtalo de nuevo.');
-          val.dataset.hecho = '1';
-          val.querySelectorAll('button').forEach((x) => { x.disabled = true; x.classList.toggle('on', x === bt); });
-          val.querySelector('small').textContent = '¡Gracias!';
-        });
-        d.append(img, acc, val); abajo();
+          acc.dataset.hecho = '1'; bt.classList.add('activo'); si.disabled = no.disabled = true; toast('¡Gracias! 💙');
+        };
+        si.onclick = () => votar(si, true); no.onclick = () => votar(no, false);
+        acc.append(des, si, no);
+        d.append(img, acc); abajo();
       };
       img.onerror = () => fallo('La imagen se creó, pero no pude mostrarla. Revisa «Mi uso» o inténtalo de nuevo.');
       img.src = r.url;
