@@ -540,7 +540,7 @@ function leerEnVoz(texto, boton) {
 // Dictado mejorado (28-nov-2026):
 //  - Escucha seguido (no se corta en la primera pausa) y se detiene solo tras ~3 s de silencio o al tocar el micrófono.
 //  - Entiende signos dichos en voz: «coma», «punto», «dos puntos», «signo de pregunta», «nueva línea»…
-//  - Escribe bien los nombres de FlexGo (Elio, NormaGo, KipuGo, CreaGo, Logrin, Kivo) y pone mayúsculas.
+//  - Escribe bien los nombres de FlexGo (Elio, NormaGo, Kipu, CreaGo, Logrin, Kivo) y pone mayúsculas.
 //  - APRENDE de ti, solo en este equipo: si corriges una palabra dictada antes de enviar y repites esa corrección,
 //    la próxima vez la escribe bien sola. Nada de tu voz ni de lo aprendido se envía a un servidor.
 const Reconocer = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -560,7 +560,7 @@ const VOZ_SIGNOS = [
   [/\s+\bpunto\b(?=\s|$)\s*/gi, '. '],
 ];
 const VOZ_NOMBRES = [
-  [/\bflex\s*go(l)?\b/gi, 'FlexGo'], [/\bnorma\s*go\b/gi, 'NormaGo'], [/\bkipu\s*go\b/gi, 'KipuGo'], [/\bcrea\s*go\b/gi, 'CreaGo'],
+  [/\bflex\s*go(l)?\b/gi, 'FlexGo'], [/\bnorma\s*go\b/gi, 'NormaGo'], [/\bkipu\s*go\b/gi, 'Kipu'], [/\bcrea\s*go\b/gi, 'CreaGo'],
   [/\blo\s*grin\b|\blogrin\b/gi, 'Logrin'], [/\b(kivo|quivo|kibo|qivo)\b/gi, 'Kivo'], [/\byape\b/gi, 'Yape'],
   [/^(\s*(?:hola|oye|ey|buenos d[ií]as|buenas tardes|buenas noches)?[,\s]*)helio\b/i, '$1Elio'],
 ];
