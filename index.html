@@ -96,6 +96,7 @@
       <label class="check terminos solo-registro"><input type="checkbox" name="terminos"><span>Acepto los <a href="terminos.html" target="_blank">Términos</a> y la <a href="privacidad.html" target="_blank">Política de privacidad</a>. Si soy menor de 18 años, tengo permiso de mi madre, padre o tutor.</span></label>
       <label class="check terminos solo-registro"><input type="checkbox" name="mejora"><span><b>En el plan gratis guardamos tus conversaciones y las usamos para mejorar Elio. Pueden ser revisadas por nuestro equipo. No escribas datos sensibles.</b> Se guardan sin claves ni datos bancarios, por 18 meses, nunca se venden y se borran si borras tu cuenta. Tengo 14 años o más. <a href="privacidad.html#mejora" target="_blank">Más detalles</a></span></label>
       <label class="check terminos opcional solo-registro"><input type="checkbox" name="aprende"><span>Opcional: acepto que Elio aprenda mis intereses (sin datos sensibles) para recomendarme mejor. Puedo verlo, borrarlo o apagarlo cuando quiera.</span></label>
+      <label class="opcional solo-registro" style="display:block"><span>Opcional: ¿tienes un código de canje?</span><input type="text" name="canje" maxlength="20" autocomplete="off" placeholder="Ej.: ELIO-AB12CD" aria-label="Código de canje (opcional)"></label>
       <label class="check terminos opcional solo-registro"><input type="checkbox" name="ofertas"><span>Opcional: acepto recibir ofertas de los servicios de FlexGo Group.</span></label>
       <p class="aviso" id="acceso-aviso" role="alert"></p>
       <button class="boton principal grande" id="acceso-btn" type="submit"><span>Iniciar sesión</span><svg><use href="#i-flecha"/></svg></button>
@@ -154,6 +155,7 @@
       <div class="menu-usuario vidrio oculto" id="menu-usuario" role="menu">
         <button id="ver-planes" role="menuitem">✦ Mejorar mi plan</button>
         <button id="ver-uso" role="menuitem">📊 Mi uso</button>
+        <button id="ver-codigo" role="menuitem">🎁 Mi código</button>
         <button id="ir-admin" role="menuitem" hidden>Panel de administración</button>
         <button id="ver-inventario" role="menuitem">📦 Inventario de mi negocio</button>
         <button id="ver-resena" role="menuitem">Dejar mi reseña</button>
@@ -488,6 +490,20 @@
     <h2 id="uso-t">📊 Mi uso</h2>
     <p class="nota">Lo que te queda de tu plan y cuándo se renueva.</p>
     <div id="uso-cuerpo" class="uso-cuerpo"></div>
+  </div>
+</div>
+
+<!-- Mi código (R-248): invitar con un código y canjear el de un amigo -->
+<div id="mi-codigo" class="modal oculto" role="dialog" aria-modal="true" aria-labelledby="mc-t">
+  <div class="modal-caja vidrio">
+    <button class="icono cerrar" data-cerrar aria-label="Cerrar">✕</button>
+    <h2 id="mc-t">🎁 Mi código</h2>
+    <div id="mc-cuerpo" class="uso-cuerpo"><p class="nota">Cargando…</p></div>
+    <form id="mc-form" class="a-fila">
+      <input id="mc-canje" type="text" maxlength="20" autocomplete="off" placeholder="¿Tienes un código de canje?" aria-label="¿Tienes un código de canje?">
+      <button class="boton principal" type="submit" id="mc-btn">Canjear</button>
+    </form>
+    <p class="nota" id="mc-msg" role="status"></p>
   </div>
 </div>
 
@@ -827,6 +843,6 @@
 
 <div id="toast" role="status"></div>
 <script src="config.js?v=1"></script>
-<script type="module" src="app.js?v=62"></script>
+<script type="module" src="app.js?v=63"></script>
 </body>
 </html>

@@ -89,6 +89,7 @@ $('#f-acceso').addEventListener('submit', async (e) => {
     } else if (modo === 'registro') {
       const { data, error } = await sb.auth.signUp({ email: correo, password: clave, options: { data: { nombre, acepto: true, mejora: MEJORA_VERSION, aprende: f.aprende.checked, ofertas: f.ofertas.checked }, emailRedirectTo: VOLVER } });
       if (error) throw new Error(/registered|exists/i.test(error.message) ? 'Ese correo ya tiene cuenta. Inicia sesión.' : 'No se pudo crear la cuenta: ' + error.message);
+      { const c = normalizarCanje(f.canje?.value); if (c) { try { sessionStorage.setItem('elio_canje', c); } catch (e) {} } }
       if (!data.session) { modoAcceso('entrar'); aviso.classList.add('ok'); aviso.textContent = '¡Cuenta creada! Confirma tu correo (revisa también spam) y luego inicia sesión.'; }
     } else {
       const { error } = await sb.auth.resetPasswordForEmail(correo, { redirectTo: VOLVER });
@@ -192,6 +193,7 @@ async function entrarApp() {
   await aceptarInvitacionPendiente();
   await revisarPlanLogrin();
   await cargarEstado();
+  abrirCanjePendiente();
   if (sb && E.estado && !E.estado.acepto && E.sesion?.user?.user_metadata?.acepto) await sb.rpc('elio_aceptar_terminos');
   await revisarMejora();
   await revisarPago();
@@ -273,6 +275,11 @@ async function cargarEstado() {
   const s = E.estado; if (!s) return;
   $('#plan-nombre').textContent = NOMBRE_PLAN[s.plan] || 'Libre';
   $('#plan-vence').textContent = s.plan !== 'libre' && s.plan_vence ? ' · hasta el ' + new Date(s.plan_vence + 'T12:00').toLocaleDateString('es-PE', { day: 'numeric', month: 'short' }) : '';
+  pintarPruebaCanje();
+  if (s.plan === 'ultra' && !E.pruebaCanjeRevisada) {   // una vez por carga: ¿este Ultra es una prueba de canje?
+    E.pruebaCanjeRevisada = true;
+    llamarCanje({ accion: 'estado', ligero: true }).then((j) => { if (j?.prueba) { E.pruebaCanje = j.prueba; pintarPruebaCanje(); } }).catch(() => {});
+  }
   $('#lat-nombre').textContent = s.nombre || 'Tu cuenta';
   $('#iniciales').textContent = (s.nombre || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('') || '?';
   $('#ir-admin').hidden = !s.es_admin;
@@ -1346,6 +1353,107 @@ async function refrescarUso() {
   pintarCreditos();
 }
 $('#ver-uso').addEventListener('click', abrirUso);
+
+// ---------- Mi código y canjes (R-248): invitar con un código, verificar el celular por WhatsApp y canjear ----------
+const CANJE_RE = /^[A-Z]{4}-[A-Z0-9]{4,10}$/;
+const normalizarCanje = (v) => String(v || '').toUpperCase().replace(/\s+/g, '').slice(0, 20);
+(() => { const c = normalizarCanje(new URLSearchParams(location.search).get('canje')); if (c) { try { sessionStorage.setItem('elio_canje', c); } catch (e) {} } if (location.search.includes('canje=')) history.replaceState(null, '', location.pathname); })();
+const MOTIVOS_CANJE = {
+  no_valido: 'Este código no se puede usar.',
+  ya_usado: 'Ya usaste una prueba con canje en esta cuenta o con este celular.',
+  agotado_mes: 'Las pruebas de este mes se agotaron. Vuelve el primer día del mes siguiente.',
+  pausado: 'Los códigos de canje están en pausa por ahora.',
+  intentos: 'Probaste muchas veces. Intenta de nuevo en una hora.',
+  sin_celular: 'Primero verifica tu celular por WhatsApp.',
+  otro: 'No se pudo canjear ahora. Intenta más tarde.',
+};
+const fechaCorta = (iso) => new Date(iso).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit' });
+async function llamarCanje(cuerpo) {
+  const { data } = await sb.auth.getSession();
+  const r = await fetch(`${CFG.SUPABASE_URL}/functions/v1/elio-canje`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY, 'x-elio-dispositivo': idDispositivo(), Authorization: `Bearer ${data.session?.access_token}` },
+    body: JSON.stringify(cuerpo),
+  });
+  return r.json().catch(() => ({}));
+}
+function pintarPruebaCanje() {
+  const p = E.pruebaCanje;
+  if (!p?.hasta || new Date(p.hasta) <= new Date()) return;
+  $('#plan-nombre').textContent = 'Ultra (prueba hasta ' + fechaCorta(p.hasta) + ')';
+  $('#plan-vence').textContent = '';
+}
+function elMc(tag, texto, clase) { const e = document.createElement(tag); if (texto != null) e.textContent = texto; if (clase) e.className = clase; return e; }
+async function pintarMiCodigo() {
+  const cuerpo = $('#mc-cuerpo'); cuerpo.replaceChildren(elMc('p', 'Cargando…', 'nota'));
+  const j = await llamarCanje({ accion: 'estado' }).catch(() => ({}));
+  if (j.prueba) E.pruebaCanje = j.prueba;
+  const nodos = [];
+  if (!j || j.error || !j.celular) { nodos.push(elMc('p', 'No se pudo cargar ahora. Intenta más tarde.', 'nota')); cuerpo.replaceChildren(...nodos); return; }
+  if (j.activo === false) nodos.push(elMc('p', 'Los canjes están en pausa por ahora.', 'nota'));
+  if (!j.celular.verificado) {
+    nodos.push(elMc('p', 'Para tener tu código, primero verifica tu celular: te pedimos enviar un mensaje de WhatsApp al número de FlexGo. Solo guardamos una huella cifrada del número.'));
+    const b1 = elMc('button', 'Verificar por WhatsApp', 'boton principal'); b1.type = 'button';
+    b1.addEventListener('click', async () => {
+      b1.disabled = true;
+      const v = await llamarCanje({ accion: 'verif_iniciar' }).catch(() => ({}));
+      b1.disabled = false;
+      if (v.enlace && /^https:\/\/wa\.me\//.test(v.enlace)) window.open(v.enlace, '_blank', 'noopener'); else toast('No se pudo iniciar la verificación. Intenta más tarde.');
+    });
+    const b2 = elMc('button', 'Ya lo envié', 'boton'); b2.type = 'button';
+    b2.addEventListener('click', pintarMiCodigo);
+    nodos.push(b1, b2);
+  } else {
+    nodos.push(elMc('p', 'Celular verificado' + (j.celular.ultimos3 ? ' (termina en ' + j.celular.ultimos3 + ')' : '') + ' ✔', 'nota'));
+    if (j.codigo) {
+      const cod = String(j.codigo);
+      const g = elMc('p', cod); g.style.cssText = 'font-size:28px;font-weight:700;letter-spacing:2px;text-align:center;margin:10px 0';
+      const bc = elMc('button', 'Copiar', 'boton'); bc.type = 'button';
+      bc.addEventListener('click', async () => { try { await navigator.clipboard.writeText(cod); toast('Código copiado ✔'); } catch (e) { toast('No se pudo copiar.'); } });
+      const bw = elMc('a', 'Compartir por WhatsApp', 'boton principal'); bw.target = '_blank'; bw.rel = 'noopener';
+      bw.href = 'https://wa.me/?text=' + encodeURIComponent(`Prueba Elio gratis con mi código ${cod}: https://elio.flexgogroup.com/?canje=${cod}`);
+      nodos.push(g, bc, bw);
+    }
+    nodos.push(elMc('p', 'Si invitas a un amigo: ganas +200 créditos cuando tu amigo pague su primer mes; vencen a los 90 días.', 'nota'));
+    nodos.push(elMc('p', 'Tu amigo recibe: Elio Ultra por 7 días, gratis.', 'nota'));
+  }
+  if (j.premios?.saldo > 0) nodos.push(elMc('p', `Tus créditos de premio: ${j.premios.saldo}` + (j.premios.vence ? ' · vencen el ' + fechaCorta(j.premios.vence) : '')));
+  if (j.prueba?.hasta && new Date(j.prueba.hasta) > new Date()) nodos.push(elMc('p', 'Tu prueba de Elio Ultra dura hasta el ' + fechaCorta(j.prueba.hasta) + '.'));
+  cuerpo.replaceChildren(...nodos);
+  pintarPruebaCanje();
+}
+async function abrirMiCodigo(precargado) {
+  if (!E.sesion && !DEMO) return pedirCuenta('Crea tu cuenta para tener tu código.');
+  $('#menu-usuario').classList.add('oculto'); cerrarLateral();
+  $('#mi-codigo').classList.remove('oculto');
+  $('#mc-msg').textContent = '';
+  $('#mc-canje').value = precargado || '';
+  if (!sb || DEMO) { $('#mc-cuerpo').replaceChildren(elMc('p', 'No disponible en la demostración.', 'nota')); return; }
+  await pintarMiCodigo();
+}
+function abrirCanjePendiente() {
+  let c = null; try { c = sessionStorage.getItem('elio_canje'); } catch (e) {}
+  if (!c || !sb || !E.sesion || DEMO) return;
+  try { sessionStorage.removeItem('elio_canje'); } catch (e) {}
+  abrirMiCodigo(c);
+}
+$('#ver-codigo').addEventListener('click', () => abrirMiCodigo(''));
+$('#mc-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = $('#mc-msg'); msg.textContent = '';
+  const c = normalizarCanje($('#mc-canje').value); $('#mc-canje').value = c;
+  if (!CANJE_RE.test(c)) { msg.textContent = 'Este código no se puede usar.'; return; }
+  const btn = $('#mc-btn'); btn.disabled = true;
+  try {
+    const j = await llamarCanje({ accion: 'canjear', codigo: c });
+    if (j.ok) {
+      msg.textContent = '¡Listo! Tienes Elio Ultra hasta el ' + (j.hasta ? fechaCorta(j.hasta) : '—') + '.';
+      if (j.hasta) E.pruebaCanje = { hasta: j.hasta };
+      await cargarEstado(); pintarMiCodigo().then(() => { msg.textContent = '¡Listo! Tienes Elio Ultra hasta el ' + (j.hasta ? fechaCorta(j.hasta) : '—') + '.'; });
+    } else msg.textContent = MOTIVOS_CANJE[j.motivo] || MOTIVOS_CANJE.otro;
+  } catch (err) { msg.textContent = MOTIVOS_CANJE.otro; }
+  finally { btn.disabled = false; }
+});
 
 // Guarda los cupos de imágenes; «pro_disponible» solo lo informa el servidor al crear o pedir una imagen: si el valor nuevo no lo trae, se conserva el anterior
 function guardarImagenes(nuevo) {
