@@ -76,3 +76,14 @@ En `kivo_z_recibir`, antes de la IA y solo en la ficha 917: si el texto es `^\s*
 - SQL 50 en Elio: 15/15 true. resenas-puente desplegada (POST sin firma 401). elio-canje creada, Verify JWT apagado (GET 405, sin sesión 401, Kivo sin firma 401).
 - Logrin: fila kivo_ecosistema 'elio-codigo-canje' en 'muy_pronto' (comprobación true).
 - Volver atrás: resenas-puente = git dc76ba1; gh-pages = d1c921c; las tablas nuevas no afectan si se borra la función elio-canje.
+
+## v2 (4-dic)
+Decisión del dueño: se quita la verificación por WhatsApp. Contrato: Logrin › R-248 › canjes-v2.
+- **Quién invita:** plan Pro o Ultra PAGADO (no prueba), sin pausa, con el primer pago aprobado de 30 días o más (`elio_puede_invitar`: mínimo de `coalesce(revisado, creado)` en `pagos` con `estado='aprobado'` y `monto > 0`). 3 pases al mes, de un solo uso (los crea Logrin con la acción `mis_pases`).
+- **Amigo:** prueba Pro 7 días (cupo 7/30: 540 créditos y 4 Diseños Pro). Si el puente dice `ultra`, se da Ultra (compatibilidad). SQL 52: `elio_prueba_canje.plan` y `elio_prueba_pendiente.plan` aceptan pro/ultra; `elio_prueba_dar(u, codigo, hasta, fraccion, plan)`.
+- **Huellas** (HMAC con CANJE_SAL, en `elio-canje`): correo normalizado (Gmail sin puntos ni «+…»), equipo (JSON canónico de rasgos), navegador (uuid de localStorage) e IP real. Logrin las guarda; Elio no tiene tablas nuevas. La IP no se guarda ni se registra.
+- **Antes del puente:** correos desechables (lista corta) y tamaños (strings ≤ 200, equipo ≤ 2 KB). Nuevo motivo `requiere_tarjeta` (etapa 2, apagada).
+- **WhatsApp pausado:** `verif_iniciar` y `verif_confirmar` responden `{ok:false, motivo:'pausado'}` sin tocar la base; tablas y funciones quedan comentadas «pausado v2». Elio nunca llama a `mi_codigo` ni a `canjear` v1.
+- **Web:** «Mi código» con lista de pases (Copiar / Compartir), «Te quedan N este mes», mensajes nuevos, plan Pro/Ultra en la tarjeta. app.js?v=65, sw elio-v6, términos 1.9 (sección 11), privacidad 2.13.
+- **Despliegue:** SQL 52 → función elio-canje → resenas-puente (solo copia en línea de canje.ts, sin cambio de comportamiento) → web. Pruebas: canjes-50 66/66, canjes-52 28/28, canje.test.mjs 6/6.
+

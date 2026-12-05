@@ -36,7 +36,51 @@ export function normalizarCel(v: unknown): string | null {
   if (d.length === 11 && d.startsWith("51")) return "+" + d;       // WhatsApp entrega «51917952528»
   return d.length >= 10 && d.length <= 15 ? "+" + d : null;
 }
-export const normalizarCorreo = (v: unknown) => String(v ?? "").trim().toLowerCase();
+// Correo normalizado para la huella: minúsculas; en gmail.com y googlemail.com se quitan los puntos y el «+…» (todo es el mismo buzón)
+export const normalizarCorreo = (v: unknown): string => {
+  const s = String(v ?? "").trim().toLowerCase();
+  const i = s.lastIndexOf("@");
+  if (i < 1) return s;
+  let local = s.slice(0, i);
+  const dom = s.slice(i + 1);
+  if (dom === "gmail.com" || dom === "googlemail.com") { local = local.split("+")[0].replace(/\./g, ""); return local + "@gmail.com"; }
+  return s;
+};
+
+// Correos desechables conocidos (lista corta; se rechazan antes de llamar al puente)
+const DOMINIOS_DESECHABLES = new Set([
+  "mailinator.com", "10minutemail.com", "10minutemail.net", "guerrillamail.com", "guerrillamail.net", "guerrillamail.org", "guerrillamailblock.com", "sharklasers.com",
+  "grr.la", "temp-mail.org", "temp-mail.io", "tempmail.com", "tempmail.net", "tempmailo.com", "yopmail.com", "yopmail.net", "yopmail.fr", "trashmail.com",
+  "trashmail.net", "throwawaymail.com", "getnada.com", "nada.email", "dispostable.com", "maildrop.cc", "mailnesia.com", "fakeinbox.com", "mintemail.com",
+  "mohmal.com", "emailondeck.com", "burnermail.io", "spamgourmet.com", "mytemp.email", "tempail.com", "discard.email", "mailcatch.com", "moakt.com",
+  "inboxkitten.com", "harakirimail.com", "tmpmail.org", "tmpmail.net", "linshiyouxiang.net", "emailfake.com", "fakemail.net", "33mail.com",
+]);
+export const correoDesechable = (v: unknown): boolean => {
+  const s = String(v ?? "").trim().toLowerCase();
+  const dom = s.slice(s.lastIndexOf("@") + 1);
+  return DOMINIOS_DESECHABLES.has(dom);
+};
+
+// Texto corto y limpio (strings ≤ 200)
+export const texto200 = (v: unknown): string => String(v ?? "").slice(0, 200);
+
+// Rasgos estables del equipo en JSON canónico (claves ordenadas). Devuelve null si el objeto no es válido o pasa de 2 KB.
+export function equipoCanonico(v: unknown): string | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const claves = Object.keys(o).sort();
+  if (claves.length === 0 || claves.length > 20) return null;
+  const limpio: Record<string, string | number | boolean | string[]> = {};
+  for (const k of claves) {
+    const x = o[k];
+    if (typeof x === "string") limpio[k] = texto200(x);
+    else if (typeof x === "number" && isFinite(x)) limpio[k] = x;
+    else if (typeof x === "boolean") limpio[k] = x;
+    else if (Array.isArray(x)) limpio[k] = x.slice(0, 10).map((y) => texto200(y));
+  }
+  const s = JSON.stringify(limpio);   // las claves ya van en orden porque se insertaron ordenadas
+  return s.length > 2048 || Object.keys(limpio).length === 0 ? null : s;
+}
 
 // Huella = HMAC-SHA256(CANJE_SAL, valor normalizado), 64 letras/números hexadecimales
 export async function huella(valor: string): Promise<string> {

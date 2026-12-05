@@ -1,14 +1,11 @@
-// ELIO by FlexGo Group · Función «elio-canje» (Supabase Edge Function, Deno) · R-248 códigos de canje.
-// Verify JWT APAGADO: ella misma autentica (igual que elio-chat).
-// Dos formas de llamarla:
-//  1) Desde la web de Elio, con «Authorization: Bearer <sesión>» y cuerpo { accion }:
-//       estado          → { celular: {verificado, ultimos3}, codigo, activo, disponible, prueba: {hasta, cupo_creditos, cupo_disenos}|null, premios: {saldo, vence}, ganados }
-//       verif_iniciar   → { codigo: "483920", enlace: "https://wa.me/51917952528?text=Verificar%20ELIO%20483920", vence }
-//       canjear {codigo}→ { ok: true, hasta } | { ok: false, motivo, mensaje }
-//  2) Desde Kivo (WhatsApp 917), sin sesión, con x-hora y x-firma = hex(HMAC-SHA256(CANJE_HMAC, "verif." + x-hora + "." + cuerpo)), ±5 min:
-//       { accion: "verif_confirmar", codigo: "483920", telefono: "51917952528" } → { ok: true } | { ok: false }  (sin detalles; sin CORS)
+// ELIO by FlexGo Group · Función «elio-canje» (Supabase Edge Function, Deno) · R-248 códigos de canje, v2 (4-dic): sin WhatsApp, pases de un solo uso.
+// Verify JWT APAGADO: ella misma autentica (igual que elio-chat). Solo la llama la web de Elio, con «Authorization: Bearer <sesión>» y cuerpo { accion }:
+//   estado               → { puede_invitar, pases: [{codigo, estado}], restantes_mes, renueva, activo, aviso, prueba: {hasta, plan, cupo_creditos, cupo_disenos}|null, premios, ganados }
+//   canjear {codigo, equipo, navegador_id} → { ok: true, hasta, plan } | { ok: false, motivo, mensaje }
+//   verif_iniciar / verif_confirmar        → { ok: false, motivo: "pausado" } (la verificación por WhatsApp quedó pausada en la v2; no toca la base)
+// Huellas (todas con CANJE_SAL, nunca en claro): correo normalizado, equipo (rasgos en JSON canónico), navegador (id al azar) e IP real.
 // Secretos (los crea el Dueño en Edge Functions › Secrets; nunca en el código): CANJE_HMAC, CANJE_SAL. Opcional: ORIGENES.
-// Nunca se registra en logs un secreto, un celular ni un correo.
+// Nunca se registra en logs un secreto, una IP, un celular ni un correo.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import type { SupabaseClient } from "jsr:@supabase/supabase-js@2";
 // ---- Copia de _compartido/canje.ts (el editor del panel despliega un solo archivo). Si cambias canje.ts, copia aquí. ----
@@ -49,7 +46,51 @@ function normalizarCel(v: unknown): string | null {
   if (d.length === 11 && d.startsWith("51")) return "+" + d;       // WhatsApp entrega «51917952528»
   return d.length >= 10 && d.length <= 15 ? "+" + d : null;
 }
-const normalizarCorreo = (v: unknown) => String(v ?? "").trim().toLowerCase();
+// Correo normalizado para la huella: minúsculas; en gmail.com y googlemail.com se quitan los puntos y el «+…» (todo es el mismo buzón)
+const normalizarCorreo = (v: unknown): string => {
+  const s = String(v ?? "").trim().toLowerCase();
+  const i = s.lastIndexOf("@");
+  if (i < 1) return s;
+  let local = s.slice(0, i);
+  const dom = s.slice(i + 1);
+  if (dom === "gmail.com" || dom === "googlemail.com") { local = local.split("+")[0].replace(/\./g, ""); return local + "@gmail.com"; }
+  return s;
+};
+
+// Correos desechables conocidos (lista corta; se rechazan antes de llamar al puente)
+const DOMINIOS_DESECHABLES = new Set([
+  "mailinator.com", "10minutemail.com", "10minutemail.net", "guerrillamail.com", "guerrillamail.net", "guerrillamail.org", "guerrillamailblock.com", "sharklasers.com",
+  "grr.la", "temp-mail.org", "temp-mail.io", "tempmail.com", "tempmail.net", "tempmailo.com", "yopmail.com", "yopmail.net", "yopmail.fr", "trashmail.com",
+  "trashmail.net", "throwawaymail.com", "getnada.com", "nada.email", "dispostable.com", "maildrop.cc", "mailnesia.com", "fakeinbox.com", "mintemail.com",
+  "mohmal.com", "emailondeck.com", "burnermail.io", "spamgourmet.com", "mytemp.email", "tempail.com", "discard.email", "mailcatch.com", "moakt.com",
+  "inboxkitten.com", "harakirimail.com", "tmpmail.org", "tmpmail.net", "linshiyouxiang.net", "emailfake.com", "fakemail.net", "33mail.com",
+]);
+const correoDesechable = (v: unknown): boolean => {
+  const s = String(v ?? "").trim().toLowerCase();
+  const dom = s.slice(s.lastIndexOf("@") + 1);
+  return DOMINIOS_DESECHABLES.has(dom);
+};
+
+// Texto corto y limpio (strings ≤ 200)
+const texto200 = (v: unknown): string => String(v ?? "").slice(0, 200);
+
+// Rasgos estables del equipo en JSON canónico (claves ordenadas). Devuelve null si el objeto no es válido o pasa de 2 KB.
+function equipoCanonico(v: unknown): string | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const claves = Object.keys(o).sort();
+  if (claves.length === 0 || claves.length > 20) return null;
+  const limpio: Record<string, string | number | boolean | string[]> = {};
+  for (const k of claves) {
+    const x = o[k];
+    if (typeof x === "string") limpio[k] = texto200(x);
+    else if (typeof x === "number" && isFinite(x)) limpio[k] = x;
+    else if (typeof x === "boolean") limpio[k] = x;
+    else if (Array.isArray(x)) limpio[k] = x.slice(0, 10).map((y) => texto200(y));
+  }
+  const s = JSON.stringify(limpio);   // las claves ya van en orden porque se insertaron ordenadas
+  return s.length > 2048 || Object.keys(limpio).length === 0 ? null : s;
+}
 
 // Huella = HMAC-SHA256(CANJE_SAL, valor normalizado), 64 letras/números hexadecimales
 async function huella(valor: string): Promise<string> {
@@ -131,18 +172,29 @@ async function reintentarAvisos(admin: SupabaseClient): Promise<void> {
 }
 // ---- fin de la copia de canje.ts ----
 
+// IP real del cliente (copia de elio-chat): cf-connecting-ip, luego x-real-ip, luego el ULTIMO valor de x-forwarded-for (el primero lo puede inventar el atacante).
+// La IP nunca se guarda en claro ni se escribe en logs: solo se envía su huella.
+function ipCliente(req: Request): string {
+  const cf = (req.headers.get("cf-connecting-ip") ?? "").trim();
+  if (cf) return cf;
+  const real = (req.headers.get("x-real-ip") ?? "").trim();
+  if (real) return real;
+  const partes = (req.headers.get("x-forwarded-for") ?? "").split(",").map((p) => p.trim()).filter(Boolean);
+  return partes.length ? partes[partes.length - 1] : "sin-ip";
+}
+
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const ORIGENES = (Deno.env.get("ORIGENES") ?? "https://elio.flexgogroup.com,http://localhost:8790").split(",").map((s) => s.trim()).filter(Boolean);
-const NUMERO_KIVO = "51917952528";
-const MAX_CUERPO = 2048;
+const MAX_CUERPO = 4096;
+const VERIF_ACTIVA = false;   // v2: la verificación del celular por WhatsApp está PAUSADA (no se usa)
 
 const MENSAJES: Record<string, string> = {
   no_valido: "Este código no se puede usar.",
-  ya_usado: "Ya usaste una prueba con canje en esta cuenta o con este celular.",
-  agotado_mes: "Las pruebas de este mes se agotaron. Vuelve el primer día del mes siguiente.",
+  ya_usado: "Este pase ya se usó o ya tuviste una prueba en este equipo o cuenta.",
+  agotado_mes: "Este mes ya no hay pruebas disponibles.",
+  requiere_tarjeta: "Para empezar tu prueba registra tu tarjeta (muy pronto).",
   pausado: "Los códigos de canje están en pausa por ahora.",
   intentos: "Probaste muchas veces. Intenta de nuevo en una hora.",
-  sin_celular: "Primero verifica tu celular por WhatsApp.",
   error: "No pudimos usar el código ahora. Inténtalo de nuevo en unos minutos.",
 };
 
@@ -159,11 +211,11 @@ const resp = (c: Record<string, string>, status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...c, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
 type EstadoBase = {
-  celular: { verificado: boolean; huella: string | null; ultimos3: string | null };
-  prueba: { desde: string; hasta: string; activa: boolean; cupo_creditos: number; cupo_disenos: number } | null;
+  prueba: { desde: string; hasta: string; activa: boolean; plan?: string; cupo_creditos: number; cupo_disenos: number } | null;
   premios: { saldo: number; vence: string | null };
   ganados: number;
   pagado: boolean;
+  puede_invitar?: boolean;
 };
 
 Deno.serve(async (req) => {
@@ -179,27 +231,20 @@ Deno.serve(async (req) => {
   if (!b || typeof b !== "object" || Array.isArray(b)) return resp(c, 400, { mensaje: "Pedido inválido." });
   const accion = String(b.accion ?? "");
 
-  // ---------- Kivo: confirma que el celular mandó el código por WhatsApp ----------
-  const firma = (req.headers.get("x-firma") ?? "").toLowerCase();
-  if (firma || accion === "verif_confirmar") {
-    const sc: Record<string, string> = { "Content-Type": "application/json" };   // sin CORS
-    const no = () => resp(sc, 200, { ok: false });
-    if (accion !== "verif_confirmar" || !canjeConfigurado()) return resp(sc, 401, { ok: false });
-    if (!(await firmaVerifValida(req.headers.get("x-hora") ?? "", firma, texto))) return resp(sc, 401, { ok: false });
-    const cod = String(b.codigo ?? ""), cel = normalizarCel(b.telefono);
-    if (!/^[0-9]{6}$/.test(cod) || !cel) return no();
-    try {
-      const { data, error } = await admin.rpc("elio_verif_confirmar", { p_codigo: cod, p_cel_huella: await huella(cel), p_ultimos3: cel.slice(-3) });
-      if (error) return no();
-      return resp(sc, 200, { ok: (data as { ok?: boolean })?.ok === true });
-    } catch (_) { return no(); }
+  // ---------- v2: la verificación del celular por WhatsApp está pausada (Kivo ya no la usa). No toca la base. ----------
+  if (!VERIF_ACTIVA && (accion === "verif_confirmar" || accion === "verif_iniciar" || (req.headers.get("x-firma") ?? "") !== "")) {
+    return resp({ "Content-Type": "application/json" }, 200, { ok: false, motivo: "pausado" });
   }
+  /* Código de la v1 (WhatsApp), retirado de aquí y guardado en git (commit anterior a la v2), por si se retoma:
+     - verif_confirmar: firmaVerifValida + normalizarCel + rpc elio_verif_confirmar con la huella del celular.
+     - verif_iniciar: rpc elio_verif_crear y enlace wa.me del Kivo.
+     Las funciones normalizarCel y firmaVerifValida siguen arriba, sin uso. */
 
   // ---------- Usuario con sesión (igual que elio-chat) ----------
   const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   const user = jwt.split(".").length === 3 ? (await admin.auth.getUser(jwt)).data?.user ?? null : null;
   if (!user) return resp(c, 401, { mensaje: "Inicia sesión para continuar." });
-  if (!["estado", "verif_iniciar", "canjear"].includes(accion)) return resp(c, 400, { mensaje: "Pedido inválido." });
+  if (!["estado", "canjear"].includes(accion)) return resp(c, 400, { mensaje: "Pedido inválido." });
 
   const leerEstado = async (): Promise<EstadoBase | null> => {
     const { data, error } = await admin.rpc("elio_canje_estado", { u: user.id });
@@ -211,33 +256,35 @@ Deno.serve(async (req) => {
     await admin.rpc("elio_prueba_aplicar_pendiente", { u: user.id });   // canje aprobado antes que no se pudo aplicar
     const e = await leerEstado();
     if (!e) return resp(c, 500, { mensaje: "No pudimos cargar tu código ahora. Inténtalo de nuevo." });
-    let codigo: string | null = null, activo = false;
+    const puedeLocal = e.puede_invitar === true;
+    let pases: { codigo: string; estado: string }[] = [], restantes: number | null = null, renueva: string | null = null, activo = false, puede = puedeLocal, aviso: string | null = null;
+    const AVISO = "No pudimos cargar tus pases ahora. Inténtalo de nuevo en unos minutos.";
     // ligero: solo para pintar la prueba en la tarjeta del plan; no gasta llamadas al puente de Logrin
-    if (configurado && b.ligero !== true && e.celular.verificado && e.celular.huella) {
+    if (configurado && b.ligero !== true) {
       try {
         const d = await llamarPuente({
-          accion: "mi_codigo", usuario_ext: user.id, cel_huella: e.celular.huella, correo_huella: await huella(normalizarCorreo(user.email)),
+          accion: "mis_pases", usuario_ext: user.id, correo_huella: await huella(normalizarCorreo(user.email)), puede_invitar: puedeLocal,
         });
-        if (d && d.ok === true && typeof d.codigo === "string") { codigo = d.codigo; activo = d.activo === true; }
-      } catch (_) { /* sin código, sin error técnico */ }
+        if (d && d.ok === true) {
+          activo = d.activo === true;
+          puede = puedeLocal && d.puede_invitar !== false;
+          if (Array.isArray(d.pases)) {
+            pases = (d.pases as unknown[]).slice(0, 10).map((p) => p as Record<string, unknown>)
+              .filter((p) => p && typeof p.codigo === "string" && /^[A-Z0-9-]{4,40}$/.test(p.codigo))
+              .map((p) => ({ codigo: String(p.codigo), estado: ["libre", "usado", "vencido"].includes(String(p.estado)) ? String(p.estado) : "vencido" }));
+          }
+          if (Number.isFinite(Number(d.restantes_mes))) restantes = Math.max(0, Math.min(99, Math.round(Number(d.restantes_mes))));
+          if (typeof d.renueva === "string" && !isNaN(new Date(d.renueva).getTime())) renueva = new Date(d.renueva).toISOString();
+        } else {
+          aviso = AVISO;   // error o acción desconocida en el puente: pases vacíos, sin error 500
+        }
+      } catch (_) { aviso = AVISO; }
     }
     return resp(c, 200, {
-      celular: { verificado: e.celular.verificado, ultimos3: e.celular.ultimos3 },
-      codigo, activo, disponible: codigo !== null,
-      prueba: e.prueba && e.prueba.activa ? { hasta: e.prueba.hasta, cupo_creditos: e.prueba.cupo_creditos, cupo_disenos: e.prueba.cupo_disenos } : null,
+      puede_invitar: puede, pases, restantes_mes: restantes, renueva, activo, aviso,
+      prueba: e.prueba && e.prueba.activa ? { hasta: e.prueba.hasta, plan: e.prueba.plan === "pro" ? "pro" : "ultra", cupo_creditos: e.prueba.cupo_creditos, cupo_disenos: e.prueba.cupo_disenos } : null,
       premios: e.premios, ganados: e.ganados,
     });
-  }
-
-  if (accion === "verif_iniciar") {
-    if (!configurado) return resp(c, 503, { mensaje: "Los canjes todavía no están disponibles." });
-    const { data, error } = await admin.rpc("elio_verif_crear", { u: user.id });
-    if (error) {
-      if (String(error.message).includes("LIMITE")) return resp(c, 429, { mensaje: "Pediste muchos códigos. Intenta de nuevo en una hora." });
-      return resp(c, 500, { mensaje: "No pudimos crear el código ahora. Inténtalo de nuevo." });
-    }
-    const d = data as { codigo: string; vence: string };
-    return resp(c, 200, { codigo: d.codigo, enlace: `https://wa.me/${NUMERO_KIVO}?text=${encodeURIComponent("Verificar ELIO " + d.codigo)}`, vence: d.vence });
   }
 
   // canjear
@@ -245,16 +292,27 @@ Deno.serve(async (req) => {
   const codigo = String(b.codigo ?? "").trim().toUpperCase();
   if (!/^[A-Z0-9-]{4,40}$/.test(codigo)) return fallo("no_valido");
   if (!configurado) return fallo("pausado");
+  // Correos desechables: se rechazan antes de llamar al puente
+  if (correoDesechable(user.email)) return fallo("no_valido");
+  // Tamaños: strings ≤ 200, equipo ≤ 2 KB
+  const equipoTxt = b.equipo !== undefined ? JSON.stringify(b.equipo) : "";
+  if (!equipoTxt || equipoTxt.length > 2048) return fallo("error");
+  const equipo = equipoCanonico(b.equipo);
+  const navegador = texto200(b.navegador_id).trim().toLowerCase();
+  if (!equipo || !/^[0-9a-f-]{36}$/.test(navegador)) return fallo("error");
   // Un canje ya aprobado por el puente que quedó sin aplicar se aplica ahora, sin volver a llamar al puente
   const { data: pendiente } = await admin.rpc("elio_prueba_aplicar_pendiente", { u: user.id });
   if (pendiente) return resp(c, 200, { ok: true, hasta: new Date(String(pendiente)).toISOString() });
   const e = await leerEstado();
   if (!e) return fallo("error");
-  if (!e.celular.verificado || !e.celular.huella) return fallo("sin_celular");
   if (e.prueba) return fallo("ya_usado");   // una prueba por cuenta
+  const confirmado = !!(user.email_confirmed_at ?? (user as { confirmed_at?: string }).confirmed_at);
   const d = await llamarPuente({
-    accion: "canjear", codigo, invitado_ext: user.id, cel_huella: e.celular.huella, correo_huella: await huella(normalizarCorreo(user.email)),
-    registrado_en: new Date(user.created_at).toISOString(), ya_pago: e.pagado,
+    accion: "canjear", codigo, invitado_ext: user.id,
+    correo_huella: await huella(normalizarCorreo(user.email)), correo_confirmado: confirmado,
+    equipo_huella: await huella("equipo|" + equipo), navegador_huella: await huella("navegador|" + navegador), ip_huella: ipCliente(req) === "sin-ip" ? null : await huella("ip|" + ipCliente(req)),
+    tarjeta_huella: null,
+    registrado_en: new Date(user.created_at).toISOString(), ya_pago: e.pagado === true,
   });
   if (!d) return fallo("error");
   if (d.ok !== true) return fallo(typeof d.motivo === "string" && d.motivo in MENSAJES ? d.motivo : "error");
@@ -263,16 +321,17 @@ Deno.serve(async (req) => {
   const cupo = (d.cupo ?? {}) as Record<string, unknown>;
   const fraccion = typeof cupo.fraccion_creditos === "string" && /^[0-9]+\/[0-9]+$/.test(cupo.fraccion_creditos)
     ? cupo.fraccion_creditos : (dias >= 1 && dias <= 30 ? `${dias}/30` : "7/30");
-  if (d.plan !== "ultra" || isNaN(hasta.getTime())) return fallo("error");
-  const args = { u: user.id, p_codigo: codigo, p_hasta: hasta.toISOString(), p_fraccion: fraccion };
+  const planPrueba = String(d.plan ?? "").toLowerCase();
+  if ((planPrueba !== "pro" && planPrueba !== "ultra") || isNaN(hasta.getTime())) return fallo("error");
+  const args = { u: user.id, p_codigo: codigo, p_hasta: hasta.toISOString(), p_fraccion: fraccion, p_plan: planPrueba };
   let { error } = await admin.rpc("elio_prueba_dar", args);
   if (error) ({ error } = await admin.rpc("elio_prueba_dar", args));   // un reintento
   if (error) {
     // El puente ya aprobó (el código quedó usado): se guarda para aplicarlo en el próximo «estado» o «canjear»
     console.warn("no se pudo dar la prueba de canje; queda pendiente");
-    const g = await admin.rpc("elio_prueba_guardar_pendiente", { u: user.id, p_codigo: codigo, p_hasta: args.p_hasta, p_fraccion: fraccion });
+    const g = await admin.rpc("elio_prueba_guardar_pendiente", args);
     if (g.error) console.warn("no se pudo guardar el canje pendiente");
     return resp(c, 200, { ok: false, motivo: "error", mensaje: "Tu código fue aceptado, pero aún no pudimos activar la prueba. Abre «Mi código» en unos minutos y se activará sola." });
   }
-  return resp(c, 200, { ok: true, hasta: hasta.toISOString() });
+  return resp(c, 200, { ok: true, hasta: hasta.toISOString(), plan: planPrueba });
 });

@@ -25,3 +25,17 @@ test("firma verif: buena, mala, vieja y sin prefijo", async () => {
   assert.equal(await m.firmaVerifValida(hora, sinPrefijo, cuerpo), false);
 });
 test("igual en tiempo constante", () => { assert.equal(m.igual("abc", "abc"), true); assert.equal(m.igual("abc", "abd"), false); assert.equal(m.igual("abc", "ab"), false); });
+test("normalizarCorreo: Gmail sin puntos ni «+…»; otros dominios solo minúsculas", () => {
+  assert.equal(m.normalizarCorreo("  Juan.Perez+elio@Gmail.com "), "juanperez@gmail.com");
+  assert.equal(m.normalizarCorreo("a.b@googlemail.com"), "ab@gmail.com");
+  assert.equal(m.normalizarCorreo("A.B+x@empresa.pe"), "a.b+x@empresa.pe");
+});
+test("correoDesechable e equipoCanonico (claves ordenadas, límites)", () => {
+  assert.equal(m.correoDesechable("x@Mailinator.com"), true);
+  assert.equal(m.correoDesechable("x@gmail.com"), false);
+  assert.equal(m.equipoCanonico({ b: 1, a: "x", c: ["z"] }), '{"a":"x","b":1,"c":["z"]}');
+  assert.equal(m.equipoCanonico({ a: "x", b: 1 }), m.equipoCanonico({ b: 1, a: "x" }));
+  assert.equal(m.equipoCanonico("no"), null);
+  assert.equal(m.equipoCanonico({}), null);
+  assert.equal(m.equipoCanonico({ a: "y".repeat(500) }).length < 300, true);
+});
