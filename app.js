@@ -357,6 +357,15 @@ async function abrirChat(id, info = null) {
 $('#nuevo-chat').addEventListener('click', nuevoChat);
 
 // ---------- Mensajes ----------
+// Últimos mensajes visibles (sin el que se está enviando): sirven para entender «sí, crea el logo» o «Barbería El Patrón»
+function contextoReciente(texto) {
+  const ms = [...document.querySelectorAll('#mensajes .msg')]
+    .map((d) => ({ rol: d.classList.contains('yo') ? 'user' : 'assistant', texto: String(d._texto ?? d.innerText ?? '').trim().slice(0, 400) }))
+    .filter((m) => m.texto);
+  const t = String(texto || '').trim().slice(0, 400);
+  let i = ms.length - 1; while (i >= 0 && !(ms[i].rol === 'user' && ms[i].texto === t)) i--;
+  return (i >= 0 ? ms.slice(0, i) : ms).slice(-6);
+}
 function abajo() { const c = $('#conversacion'); c.scrollTop = c.scrollHeight; }
 // Íconos pequeños para las acciones bajo los mensajes (símbolos de index.html)
 const ico = (id) => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
@@ -687,7 +696,7 @@ async function enviar(texto, adjunto) {
     const r = await fetch(`${CFG.SUPABASE_URL}/functions/v1/elio-chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY, 'x-elio-dispositivo': idDispositivo(), ...(s?.session ? { Authorization: `Bearer ${s.session.access_token}` } : {}) },
-      body: JSON.stringify(E.invitado ? { texto, invitado: true, historial: E.historialInv } : { conversacion: E.conv, texto, motor: E.motor, ...(E.buscar ? { buscar: true } : {}), ...(!E.conv && E.proyecto ? { proyecto: E.proyecto } : {}), ...(adjunto?.documento ? { documento: adjunto.documento } : adjunto ? { adjunto } : {}) }),
+      body: JSON.stringify(E.invitado ? { texto, invitado: true, historial: E.historialInv } : { conversacion: E.conv, texto, contexto: contextoReciente(texto), motor: E.motor, ...(E.buscar ? { buscar: true } : {}), ...(!E.conv && E.proyecto ? { proyecto: E.proyecto } : {}), ...(adjunto?.documento ? { documento: adjunto.documento } : adjunto ? { adjunto } : {}) }),
     });
     if (!r.ok || !r.body) {
       const j = await r.json().catch(() => ({}));
