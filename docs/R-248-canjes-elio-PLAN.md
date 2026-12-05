@@ -70,3 +70,9 @@ En `kivo_z_recibir`, antes de la IA y solo en la ficha 917: si el texto es `^\s*
 - sw.js pasa a elio-v4 (la v3 la usó el commit 58b3ad5 del chat ELIO CHAT; no revertir sus líneas de pago Yape/Plin).
 - Kivo: el chat «Agentes KIVOs ALL» lo hará como R-252 en la función Edge kivo-zernio (firma con CANJE_HMAC_ELIO, tope por remitente). Espera el visto bueno del dueño en ese chat y la revisión de seguridad; avisará para la prueba conjunta.
 - Rebase hecho sobre dc76ba1 (publicado por ELIO CHAT): app.js?v=63, sw elio-v4; no pisar contextoReciente(), el manejador del ojito, resolverPedidoImagen ni ipCliente.
+
+## PUBLICADO 4-dic-2026 («sí, publica» del dueño)
+- main 4d79f01; gh-pages 58d40db. md5 en vivo = local: app.js bb50dc6c, index.html fec7bee7, sw.js 266d7adc, terminos dad1112c, privacidad b26b71d6.
+- SQL 50 en Elio: 15/15 true. resenas-puente desplegada (POST sin firma 401). elio-canje creada, Verify JWT apagado (GET 405, sin sesión 401, Kivo sin firma 401).
+- Logrin: fila kivo_ecosistema 'elio-codigo-canje' en 'muy_pronto' (comprobación true).
+- Volver atrás: resenas-puente = git dc76ba1; gh-pages = d1c921c; las tablas nuevas no afectan si se borra la función elio-canje.
